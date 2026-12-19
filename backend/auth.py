@@ -32,6 +32,15 @@ def register():
     return redirect(url_for("auth.login", registered=1), code=303)
 
 
+@bp.errorhandler(403)
+def forbidden(error):
+    if request.endpoint == "auth.login" and request.method == "POST":
+        # Discard the rejected POST. A fresh GET uses the browser's current
+        # cookie, including one set by a concurrent login in another tab.
+        return redirect(url_for("auth.login", retry=1), code=303)
+    return render_template("error.html", error=error), 403
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user is not None:
@@ -40,6 +49,9 @@ def login():
         notice = "Account created. You can now log in." if request.args.get("registered") else None
         if request.args.get("reset") == "1":
             notice = "Password reset successfully. Log in with your new password."
+        if request.args.get("retry") == "1":
+            notice = ("We refreshed your login form. Please sign in again. If this keeps happening, "
+                      "open EPIHUB in your browser and allow cookies for this site.")
         return render_template("auth.html", mode="login", values={}, notice=notice)
 
     try:

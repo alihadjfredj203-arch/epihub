@@ -88,6 +88,41 @@ class AccountTests(unittest.TestCase):
         self.client.set_cookie(COOKIE_NAME, new_cookie)
         self.assertEqual(self.client.get(DASHBOARD).location, "/login")
 
+    def test_expired_phone_login_retries_without_disconnecting_pc(self):
+        self.register()
+        self.assertEqual(self.login().location, DASHBOARD)
+        phone = self.app.test_client()
+        stale = self.token("/login", phone)
+        with self.app.app_context(), db() as connection:
+            connection.execute("UPDATE sessions SET expires_at = 0 WHERE user_id IS NULL")
+        retry = self.post("/login", stale, phone, email=STUDENT, password=PASSWORD)
+        self.assertEqual(retry.status_code, 303)
+        self.assertEqual(retry.location, "/login?retry=1")
+        self.assertEqual(phone.get(DASHBOARD).location, "/login")
+        page = phone.get(retry.location)
+        self.assertIn(b"allow cookies", page.data)
+        self.assertNotIn(PASSWORD.encode(), page.data)
+        fresh = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)[1].decode()
+        self.assertNotEqual(stale, fresh)
+        self.assertEqual(self.post("/login", fresh, phone, email=STUDENT, password=PASSWORD).location,
+                         DASHBOARD)
+        for device in (self.client, phone):
+            self.assertEqual(device.get(DASHBOARD).status_code, 200)
+        self.post("/logout", self.token("/profile", phone), phone)
+        self.assertEqual(phone.get(DASHBOARD).location, "/login")
+        self.assertEqual(self.client.get(DASHBOARD).status_code, 200)
+
+    def test_login_without_cookie_or_with_wrong_token_cannot_authenticate(self):
+        self.register()
+        token = self.token("/login")
+        phone = self.app.test_client()
+        for _ in range(2):
+            response = self.post("/login", token, phone, email=STUDENT, password=PASSWORD)
+            self.assertEqual(response.location, "/login?retry=1")
+            self.assertEqual(phone.get(DASHBOARD).location, "/login")
+            phone.get(response.location)
+        self.assertIsNone(self.row()["last_login"])
+
     def test_profile_edit_escapes_names_and_password_change_revokes_sessions(self):
         self.assertEqual(self.register().status_code, 303)
         self.assertEqual(self.login().status_code, 303)
