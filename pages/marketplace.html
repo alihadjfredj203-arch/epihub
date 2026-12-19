@@ -1,0 +1,93 @@
+{% extends "app_shell.html" %}
+{% from "icons.html" import icon %}
+{% macro contact_select() %}
+<label>Share contact if both students agree
+    <select name="contact">
+        <option value="">Keep my contact private</option>
+        {% if has_phone %}<option value="phone">Share my profile phone number</option>{% endif %}
+        <option value="email">Share my profile email</option>
+    </select>
+</label>
+{% endmacro %}
+{% block title %}Marketplace{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('css', filename='marketplace.css') }}">{% endblock %}
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">Student exchange</p><h1>Marketplace</h1>
+    <p>Trade useful items with fellow students. Every proposal offers one item in exchange for another.</p>
+</section>
+{% set result = {'published': 'Your listing is live.', 'sent': 'Your proposal was sent.', 'accepted': 'Exchange accepted. Both items are now off the marketplace.', 'rejected': 'Proposal rejected.', 'revoked': 'Contact sharing was withdrawn.', 'withdrawn': 'Your listing was withdrawn.'}.get(request.args.get('result')) %}
+{% if result %}<p class="notice" role="status">{{ result }}</p>{% endif %}
+<nav class="tabs" aria-label="Marketplace sections">
+    {% for key, label in [('explore', 'Explore'), ('publish', 'Publish'), ('myItems', 'My items'), ('received', 'Received'), ('sent', 'Sent')] %}
+        <a href="{{ url_for('marketplace', tab=key) }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="{{ url_for('notifications.index', category='EXCHANGE') }}">Exchange alerts</a>
+</nav>
+{% if tab == 'publish' %}
+<form class="panel module-form publish-form" method="post" enctype="multipart/form-data" action="{{ url_for('exchange.publish') }}">
+    <h2>Publish an item</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Item name<input name="title" required maxlength="100"></label>
+    <label>Description<textarea name="description" rows="4" required maxlength="1500"></textarea></label>
+    <div class="field-grid">
+        <label>Category<select name="category">{% for item in categories %}<option>{{ item }}</option>{% endfor %}</select></label>
+        <label>Condition<select name="condition">{% for item in conditions %}<option>{{ item }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Photo (optional)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"><small>JPEG, PNG, or WebP, up to 4 MB. Use a photo of the item without personal details.</small></label>
+    <button type="submit">Publish listing</button>
+</form>
+{% elif tab in ['explore', 'myItems'] %}
+    {% if tab == 'explore' %}
+    <form class="market-search actions" action="{{ url_for('marketplace') }}" method="get">
+        <label>Search available items<input type="search" name="q" value="{{ query }}" maxlength="100" placeholder="Books, supplies, electronics…"></label>
+        <button type="submit">{{ icon('search') }} Search</button>
+    </form>
+    {% endif %}
+    <div class="listing-grid">
+    {% for item in rows %}
+        <article class="listing-card panel">
+            <div class="listing-image">{% if item.has_image %}<img src="{{ url_for('exchange.image', item_id=item.id) }}" alt="" loading="lazy">{% else %}{{ icon('image') }}{% endif %}</div>
+            <div class="listing-content">
+                <p class="item-meta">{{ item.category }} · {{ item.condition }}</p><h2>{{ item.title }}</h2>
+                <p>{{ item.description }}</p>
+                {% if tab == 'myItems' %}
+                    <span class="pill">{{ 'Closed' if item.exchanged else 'Available' }}</span>
+                    {% if not item.exchanged %}<form action="{{ url_for('exchange.withdraw') }}" method="post" data-confirm="Withdraw this listing and close its pending proposals?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="listing" value="{{ item.id }}"><button class="button button-outline" type="submit">Withdraw listing</button></form>{% endif %}
+                {% elif own %}
+                    <details class="proposal-details"><summary>Propose an exchange</summary>
+                    <form class="module-form" action="{{ url_for('exchange.propose') }}" method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="listing" value="{{ item.id }}">
+                        <label>Offer one of your items<select name="offer" required>{% for offer in own %}<option value="{{ offer.id }}">{{ offer.title }}</option>{% endfor %}</select></label>
+                        {{ contact_select() }}<button type="submit">Send proposal</button>
+                    </form></details>
+                {% else %}
+                    <a class="text-link" href="{{ url_for('marketplace', tab='publish') }}">Publish an item to make an offer {{ icon('arrow') }}</a>
+                {% endif %}
+            </div>
+        </article>
+    {% else %}
+        <div class="panel empty-state"><h2>{{ 'No listings match your search.' if query else 'No items here yet.' }}</h2><a href="{{ url_for('marketplace', tab='publish') }}">Publish an item</a></div>
+    {% endfor %}
+    </div>
+{% else %}
+    <div class="proposal-list">
+    {% for proposal in rows %}
+        <article class="panel">
+            <div class="section-head"><h2>{{ proposal.offered }} {{ icon('exchange') }} {{ proposal.requested }}</h2><span class="pill pill-{{ proposal.status | lower }}">{{ proposal.status | title }}</span></div>
+            <p class="muted">{{ 'You received an offer for ' ~ proposal.requested if tab == 'received' else 'You offered ' ~ proposal.offered }}.</p>
+            {% if proposal.shared_contact %}<p class="notice"><strong>{{ proposal.shared_name }}</strong><br>{{ proposal.shared_contact }}</p>
+            {% elif proposal.status == 'ACCEPTED' %}<p>Contact details are visible only while both students consent.</p>{% endif %}
+            {% if tab == 'received' and proposal.status == 'PENDING' %}
+                <form class="module-form proposal-action" action="{{ url_for('exchange.decision') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="proposal" value="{{ proposal.id }}">
+                    {{ contact_select() }}<div class="actions"><button name="action" value="accept">Accept exchange</button><button class="button button-outline" name="action" value="reject">Reject</button></div>
+                </form>
+            {% endif %}
+            {% if proposal.sharing %}<form class="proposal-share" action="{{ url_for('exchange.revoke_contact') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="proposal" value="{{ proposal.id }}"><input type="hidden" name="tab" value="{{ tab }}"><button class="button button-outline">Withdraw contact consent</button></form>{% endif %}
+        </article>
+    {% else %}<p class="panel empty-state">No {{ tab }} proposals yet.</p>{% endfor %}
+    </div>
+{% endif %}
+{% if more %}<a class="text-link pagination" href="{{ url_for('marketplace', tab=tab, q=query, before=rows[-1].id) }}">Show older entries {{ icon('arrow') }}</a>{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block body %}
+<header class="public-header">
+    <div class="public-width public-bar">
+        <a class="brand" href="{{ url_for('home') }}" aria-label="EPIHUB home">
+            <img src="{{ url_for('assets', filename='branding/epihub-logo.svg') }}" alt="EPIHUB">
+        </a>
+        <nav class="public-nav" aria-label="Main navigation">
+            <a href="{{ url_for('home', _anchor='services') }}">Services</a>
+            <a href="{{ url_for('home', _anchor='about') }}">About</a>
+            <a href="{{ url_for('home', _anchor='contact') }}">Contact</a>
+        </nav>
+        <div class="actions">
+            <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">{{ icon('moon') }}</button>
+            {% if g.user %}<a class="button" href="{{ url_for('dashboard') }}">Dashboard</a>
+            {% else %}<a class="button button-plain public-login" href="{{ url_for('auth.login') }}">Log in</a>
+            {% if request.endpoint == 'auth.register' %}<a class="button mobile-login" href="{{ url_for('auth.login') }}">Log in</a>
+            {% else %}<a class="button" href="{{ url_for('auth.register') }}">Join EPIHUB</a>{% endif %}{% endif %}
+        </div>
+    </div>
+</header>
+<main id="main-content">{% block content %}{% endblock %}</main>
+<footer class="public-footer">
+    <div class="public-width footer-grid">
+        <div><strong>EPIHUB</strong><p>Your campus. One hub.</p></div>
+        <div><a href="{{ url_for('home', _anchor='contact') }}">Contact</a><a href="https://www.episup.com/fr">EPI Sup</a></div>
+        <small>EPI Educational Group · Sousse, Tunisia</small>
+    </div>
+</footer>
+{% endblock %}

@@ -1,0 +1,183 @@
+import re
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from backend import create_app
+from backend.db import db
+from backend.security import COOKIE_NAME
+
+PASSWORD = "Long test passphrase 42!"
+NEW_PASSWORD = "A second test passphrase!"
+STUDENT = "student@example.com"
+OWNER = "owner@example.com"
+DASHBOARD = "/pages/dashboard.html"
+
+
+class AccountTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.app = create_app({
+            "DATABASE": Path(directory.name) / "test.sqlite3",
+            "TESTING": True,
+        })
+        self.client = self.app.test_client()
+
+    def token(self, page, client=None):
+        response = (client or self.client).get(page)
+        self.assertEqual(response.status_code, 200)
+        return re.search(rb'name="csrf_token" value="([^"]+)"', response.data)[1].decode()
+
+    def post(self, page, token, client=None, **fields):
+        return (client or self.client).post(page, data={"csrf_token": token, **fields})
+
+    def register(self, email=STUDENT, **fields):
+        return self.post("/register", self.token("/register"), **{
+            "email": email, "first_name": "Sam", "last_name": "River",
+            "phone_number": "+33 123456789", "password": PASSWORD, **fields,
+        })
+
+    def login(self, email=STUDENT, client=None, password=PASSWORD):
+        return self.post("/login", self.token("/login", client), client, email=email, password=password)
+
+    def row(self, email=STUDENT):
+        with self.app.app_context():
+            return db().execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+
+    def bootstrap(self):
+        with patch("backend.bootstrap.getpass.getpass", side_effect=[PASSWORD, PASSWORD]):
+            result = self.app.test_cli_runner().invoke(
+                args=["init-super-admin"], input=f"Campus\nOwner\n{OWNER}\n",
+            )
+        self.assertEqual(result.exit_code, 0, result.output)
+
+    def test_registration_login_logout_and_protected_routes(self):
+        for page in (DASHBOARD, "/pages/marketplace.html", "/profile", "/users"):
+            self.assertEqual(self.client.get(page).location, "/login")
+        self.assertEqual(self.client.post("/register").status_code, 403)
+        self.assertEqual(self.register("not-an-email").status_code, 400)
+        self.assertEqual(self.register(password="short").status_code, 400)
+        self.assertEqual(self.register(role="SUPER_ADMIN", status="DISABLED").status_code, 303)
+        self.assertEqual(self.register(STUDENT.upper()).status_code, 409)
+        user = self.row()
+        self.assertEqual((user["role"], user["status"]), ("USER", "ACTIVE"))
+        self.assertTrue(user["password_hash"].startswith("$argon2id$"))
+        self.assertIsNone(user["last_login"])
+
+        old_cookie = self.client.get_cookie(COOKIE_NAME).value
+        response = self.login()
+        self.assertEqual(response.status_code, 303)
+        cookie = response.headers["Set-Cookie"]
+        for attribute in ("HttpOnly", "Secure", "SameSite=Lax"):
+            self.assertIn(attribute, cookie)
+        new_cookie = self.client.get_cookie(COOKIE_NAME).value
+        self.assertNotEqual(old_cookie, new_cookie)
+        self.assertIsNotNone(self.row()["last_login"])
+        dashboard = self.client.get(DASHBOARD)
+        self.assertIn(b"Sam River", dashboard.data)
+        self.assertNotIn(b"123456789", dashboard.data)
+        self.assertEqual(dashboard.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get("/pages/marketplace.html").status_code, 200)
+        self.assertEqual(self.client.get("/users").status_code, 403)
+        self.assertEqual(self.client.get("/logout").status_code, 405)
+        self.assertEqual(self.client.post("/logout").status_code, 403)
+        self.assertEqual(self.post("/logout", self.token(DASHBOARD)).status_code, 303)
+        self.client.set_cookie(COOKIE_NAME, new_cookie)
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+
+    def test_profile_edit_escapes_names_and_password_change_revokes_sessions(self):
+        self.assertEqual(self.register().status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        other = self.app.test_client()
+        self.assertEqual(self.login(client=other).status_code, 303)
+        token = self.token("/profile")
+        fields = dict(first_name="<b>Sam</b>", last_name="River", email=STUDENT,
+                      phone_number="+33 123456789", role="SUPER_ADMIN", status="DISABLED")
+        self.assertEqual(self.post("/profile", token, **{**fields, "email": OWNER}).status_code, 400)
+        self.assertEqual(self.post("/profile", token, **fields).status_code, 303)
+        self.assertEqual((self.row()["role"], self.row()["status"]), ("USER", "ACTIVE"))
+        self.assertIn(b"&lt;b&gt;Sam&lt;/b&gt;", self.client.get(DASHBOARD).data)
+        self.assertEqual(self.post("/profile/password", token, current_password="wrong",
+                                   password=NEW_PASSWORD).status_code, 400)
+        self.assertEqual(self.post("/profile/password", token, current_password=PASSWORD,
+                                   password=NEW_PASSWORD).status_code, 303)
+        self.assertEqual(other.get(DASHBOARD).location, "/login")
+        self.assertEqual(self.login(password=PASSWORD).status_code, 401)
+        self.assertEqual(self.login(password=NEW_PASSWORD).status_code, 303)
+
+    def test_super_admin_controls_status_and_roles(self):
+        self.assertEqual(self.register().status_code, 303)
+        self.bootstrap()
+        self.assertNotEqual(self.app.test_cli_runner().invoke(args=["init-super-admin"]).exit_code, 0)
+        self.assertEqual(self.login().status_code, 303)
+        target = f"/users/{self.row()['id']}"
+        owner = f"/users/{self.row(OWNER)['id']}"
+        self.assertEqual(self.post(target, self.token("/profile"), role="ADMIN",
+                                   status="ACTIVE").status_code, 403)
+        admin = self.app.test_client()
+        self.assertEqual(self.login(OWNER, admin).status_code, 303)
+        token = self.token(owner, admin)
+        self.assertEqual(self.post(owner, token, admin, role="USER", status="ACTIVE").status_code, 409)
+        self.assertEqual(self.post(owner, token, admin, role="SUPER_ADMIN", status="DISABLED").status_code, 409)
+        self.assertEqual(self.post(target, token, admin, role="MODERATOR", status="ACTIVE").status_code, 400)
+        for page in ("/users", target):
+            response = admin.get(page)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(STUDENT.encode(), response.data)
+            self.assertNotIn(b"123456789", response.data)
+            self.assertNotIn(b"$argon2", response.data)
+        self.assertEqual(self.post(target, token, admin, role="ADMIN", status="DISABLED").status_code, 303)
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.post(target, token, admin, role="ADMIN", status="ACTIVE").status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.client.get("/users").status_code, 403)
+        self.assertEqual(self.post(target, self.token("/profile"), role="SUPER_ADMIN",
+                                   status="ACTIVE").status_code, 403)
+
+    def test_login_limit_persists_across_browser_sessions(self):
+        self.assertEqual(self.register().status_code, 303)
+        for _ in range(8):
+            self.assertEqual(self.login(password="wrong").status_code, 401)
+        response = self.login(client=self.app.test_client())
+        self.assertEqual(response.status_code, 429)
+        self.assertGreater(int(response.headers["Retry-After"]), 0)
+
+    def test_csrf_session_binding_and_expiration(self):
+        token = self.token("/register")
+        other = self.app.test_client()
+        self.token("/register", other)
+        self.assertEqual(self.post("/register", token, other).status_code, 403)
+        self.assertEqual(self.register().status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        with self.app.app_context(), db() as connection:
+            connection.execute("UPDATE sessions SET expires_at = 0 WHERE user_id IS NOT NULL")
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+
+    def test_email_change_requires_password_and_revokes_sessions(self):
+        self.assertEqual(self.register().status_code, 303)
+        self.assertEqual(self.login().status_code, 303)
+        other = self.app.test_client()
+        self.assertEqual(self.login(client=other).status_code, 303)
+        token = self.token("/profile")
+        fields = dict(first_name="Sam", last_name="River", email=OWNER)
+        self.assertEqual(self.post("/profile", token, **fields).status_code, 400)
+        self.assertEqual(self.post("/profile", token, current_password=PASSWORD,
+                                   **fields).location, "/login")
+        self.assertEqual(other.get(DASHBOARD).location, "/login")
+        self.assertIsNone(self.row())
+        self.assertEqual(self.login(OWNER).status_code, 303)
+
+    def test_sqlite_constraints(self):
+        self.assertEqual(self.register().status_code, 303)
+        with self.app.app_context():
+            for column, invalid in (("role", "MODERATOR"), ("status", "UNKNOWN"), ("password_hash", "plaintext")):
+                with self.assertRaises(sqlite3.IntegrityError), db():
+                    db().execute(f"UPDATE users SET {column} = ?", (invalid,))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block body %}
+<div class="app-layout" data-shell>
+    <aside class="app-sidebar" id="sidebar">
+        <a class="sidebar-brand" href="{{ url_for('dashboard') }}">
+            <img src="{{ url_for('assets', filename='branding/epihub-icon.svg') }}" alt="">
+            <span>EPIHUB<small>Student campus</small></span>
+        </a>
+        <nav aria-label="Campus navigation">
+            {% set dash = url_for('dashboard') %}
+            {% for label, symbol, href, section in [
+                ('Overview', 'home', dash, 'dashboard'),
+                ('Schedule', 'calendar', dash ~ '#schedule', 'schedule'),
+                ('Campus wallet', 'wallet', dash ~ '#wallet', 'wallet'),
+                ('Academic library', 'book', dash ~ '#library', 'library'),
+                ('Marketplace', 'exchange', url_for('marketplace'), 'marketplace'),
+                ('Notifications', 'bell', url_for('notifications.index'), 'notifications.index')
+            ] %}
+                <a href="{{ href }}" aria-label="{{ label }}" data-nav="{{ section }}" {% if request.endpoint == section %}aria-current="page"{% endif %}>
+                    {{ icon(symbol) }}<span>{{ label }}</span>
+                    {% if symbol == 'bell' and unread_count %}<strong class="nav-count">{{ unread_count }}</strong>{% endif %}
+                </a>
+            {% endfor %}
+        </nav>
+        <nav class="sidebar-bottom" aria-label="Account shortcuts">
+            {% if g.user.role == 'SUPER_ADMIN' %}
+                <a href="{{ url_for('users.index') }}" aria-label="Manage users" {% if request.endpoint in ['users.index', 'users.detail'] %}aria-current="page"{% endif %}>{{ icon('settings') }}<span>Manage users</span></a>
+            {% endif %}
+            <a href="{{ url_for('users.profile') }}" aria-label="My profile" {% if request.endpoint == 'users.profile' %}aria-current="page"{% endif %}>{{ icon('user') }}<span>My profile</span></a>
+            <form action="{{ url_for('auth.logout') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="sidebar-link" type="submit" aria-label="Log out">{{ icon('logout') }}<span>Log out</span></button>
+            </form>
+        </nav>
+    </aside>
+    <div class="app-body">
+        <header class="app-topbar">
+            <button class="icon-button" type="button" data-sidebar-toggle aria-label="Toggle navigation" aria-controls="sidebar">{{ icon('menu') }}</button>
+            <a class="mobile-brand" href="{{ url_for('dashboard') }}">EPI<span>HUB</span></a>
+            <button class="app-search" type="button" data-search-open>{{ icon('search') }}<span>Search EPIHUB</span><kbd>Ctrl K</kbd></button>
+            <div class="topbar-actions">
+                <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">{{ icon('moon') }}</button>
+                <a class="icon-button notification-link" href="{{ url_for('notifications.index') }}" aria-label="Notifications{% if unread_count %}, {{ unread_count }} unread{% endif %}">{{ icon('bell') }}{% if unread_count %}<span></span>{% endif %}</a>
+                <details class="profile-menu">
+                    <summary><span class="avatar">{{ g.user.first_name[0] }}{{ g.user.last_name[0] }}</span><span class="profile-name">{{ g.user.first_name }} {{ g.user.last_name }}</span>{{ icon('chevron') }}<span class="sr-only">Account menu</span></summary>
+                    <div class="profile-popover">
+                        <a href="{{ url_for('users.profile') }}">My profile</a>
+                        <a href="{{ url_for('home') }}">Public website</a>
+                        <form action="{{ url_for('auth.logout') }}" method="post">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="button button-plain" type="submit">Log out</button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </header>
+        <main class="app-content" id="main-content">{% block content %}{% endblock %}</main>
+    </div>
+    <nav class="bottom-nav" aria-label="Mobile shortcuts">
+        <a href="{{ url_for('dashboard') }}">{{ icon('home') }}<span>Home</span></a>
+        <a href="{{ url_for('dashboard', _anchor='schedule') }}">{{ icon('calendar') }}<span>Schedule</span></a>
+        <a href="{{ url_for('notifications.index') }}">{{ icon('bell') }}<span>Alerts</span></a>
+        <a href="{{ url_for('users.profile') }}">{{ icon('user') }}<span>Profile</span></a>
+    </nav>
+</div>
+<dialog class="search-dialog" aria-labelledby="search-heading" data-search-dialog>
+    <div class="section-head"><h2 id="search-heading">Search EPIHUB</h2><form method="dialog"><button class="button button-outline">Close</button></form></div>
+    <label>Find a page or search a module<input type="search" placeholder="Schedule, books, marketplace…" data-search-input></label>
+    <ul class="search-results" data-search-links>
+        <li><a href="{{ url_for('dashboard') }}">Dashboard overview</a></li>
+        <li><a href="{{ url_for('dashboard', _anchor='schedule') }}">Schedule and classes</a></li>
+        <li><a href="{{ url_for('dashboard', _anchor='wallet') }}">Wallet and transactions</a></li>
+        <li><a href="{{ url_for('dashboard', _anchor='library') }}" data-library-link>Academic library</a></li>
+        <li><a href="{{ url_for('marketplace') }}" data-market-link>Marketplace listings</a></li>
+        <li><a href="{{ url_for('notifications.index') }}">Notifications and announcements</a></li>
+    </ul>
+</dialog>
+{% endblock %}

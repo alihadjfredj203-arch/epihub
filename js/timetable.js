@@ -1,0 +1,334 @@
+const importDialog = element("timetableDialog");
+const analyzeForm = element("analyzeForm");
+const review = element("reviewForm");
+const editor = element("eventDialog");
+const detected = element("detectedClass");
+const subgroup = element("mySubgroup");
+const drop = element("timetableDrop");
+const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+let batches = [];
+let candidates = [];
+let analysis;
+let currentEvent;
+let busy = false;
+let calendarVersion = 0;
+
+function statusText(id, text) {
+    element(id).textContent = text;
+    element(id).hidden = !text;
+}
+
+async function calendarRequest(url, options) {
+    const response = await fetch(url, options);
+    if (response.redirected || response.status === 403) throw new Error("Sign in again to access your schedule.");
+    if (response.status === 413) throw new Error("This document is too large.");
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) throw new Error(result?.error || "Could not complete this calendar request.");
+    return result;
+}
+
+async function refreshSchedule() {
+    const version = ++calendarVersion;
+    const result = await calendarRequest(review.action);
+    if (version !== calendarVersion) return;
+    events = result.events;
+    batches = result.batches;
+    updateCalendar();
+}
+
+async function persist(payload) {
+    const body = new FormData();
+    body.set("csrf_token", analyzeForm.elements.csrf_token.value);
+    body.set("payload", JSON.stringify(payload));
+    const result = await calendarRequest(review.action, {method: "POST", body});
+    await refreshSchedule();
+    return result;
+}
+
+function field(container, item, key, title, type = "text", required = false) {
+    const label = create("label", title);
+    const control = create(Array.isArray(type) ? "select" : "input");
+    if (Array.isArray(type)) {
+        for (const [value, name] of type) control.add(new Option(name, value));
+    } else {
+        control.type = type;
+        control.maxLength = 160;
+    }
+    control.value = item[key] ?? "";
+    control.required = required;
+    control.dataset.field = key;
+    const mark = () => {
+        control.classList.toggle("needs-review", !control.value && (required || key !== "subgroup"));
+    };
+    control.addEventListener("input", () => {
+        item[key] = ["interval", "phase", "weekday"].includes(key) ? Number(control.value) : control.value;
+        mark();
+    });
+    mark();
+    label.append(control);
+    container.append(label);
+    return control;
+}
+
+function eventFields(container, item, preview) {
+    const recurring = preview && item.type === "Class";
+    field(container, item, "subject", "Subject", "text", true);
+    if (recurring) {
+        field(container, item, "weekday", "Day", weekdays.map((name, index) => [index, name]), true);
+    } else {
+        field(container, item, "date", "Date", "date", true);
+    }
+    field(container, item, "time", "Start", "time", true);
+    field(container, item, "end", "End", "time", preview || item.interval !== undefined);
+    field(container, item, "room", "Room or lab");
+    field(container, item, "session", "Session type");
+    if (item.type === "Class") {
+        field(container, item, "teacher", "Teacher");
+        field(container, item, "floor", "Floor");
+    }
+    if (!preview) field(container, item, "group", "Class");
+    const groupField = field(container, item, "subgroup", "Subgroup(s)");
+    if (item.ambiguous) groupField.classList.add("needs-review");
+    if (recurring) {
+        const repeat = field(container, item, "interval", "Frequency", [["", "Check frequency"], [1, "Weekly"], [2, "Every two weeks"]], true);
+        const phase = field(container, item, "phase", "Starts in", [["", "Choose week"], [1, "Week 1"], [2, "Week 2"]]);
+        function togglePhase() {
+            phase.required = repeat.value === "2";
+            phase.parentElement.hidden = !phase.required;
+        }
+        repeat.addEventListener("change", togglePhase);
+        togglePhase();
+    }
+}
+
+function groupsFor(item) {
+    return item.subgroup.split("/").map(part => part.trim().toUpperCase()).filter(Boolean);
+}
+
+function activeRows() {
+    return candidates.filter(item => item.group === detected.value);
+}
+
+function eligible(item) {
+    const groups = groupsFor(item);
+    return !groups.length || groups.includes(subgroup.value.trim().toUpperCase());
+}
+
+function updateSelection() {
+    let count = 0;
+    for (const item of activeRows()) {
+        const allowed = eligible(item);
+        item.checkbox.disabled = !allowed;
+        item.checkbox.checked = allowed && item.selected;
+        for (const control of item.fields.querySelectorAll("input, select")) {
+            control.disabled = !item.checkbox.checked && control.dataset.field !== "subgroup";
+        }
+        item.card.classList.toggle("excluded", !item.checkbox.checked);
+        if (item.checkbox.checked) count++;
+    }
+    element("previewCount").textContent = count + " of " + activeRows().length + " selected for this group";
+    review.querySelector("button[type=submit]").disabled = !count || busy;
+}
+
+function showRows() {
+    const list = element("previewRows");
+    list.replaceChildren();
+    for (const item of activeRows()) {
+        const card = create("article", null, "preview-event");
+        const header = create("div", null, "section-head");
+        const label = create("label");
+        const checkbox = create("input");
+        checkbox.type = "checkbox";
+        label.append(checkbox, document.createTextNode("Include event"));
+        const remove = create("button", "Remove", "button-outline");
+        remove.type = "button";
+        const fields = create("fieldset", null, "event-fields");
+        eventFields(fields, item, true);
+        checkbox.addEventListener("change", () => {
+            item.selected = checkbox.checked;
+            updateSelection();
+        });
+        remove.addEventListener("click", () => {
+            candidates = candidates.filter(other => other !== item);
+            card.remove();
+            updateSelection();
+        });
+        fields.querySelector('[data-field="subgroup"]').addEventListener("change", updateSelection);
+        header.append(label, create("small", "Check recognition"), remove);
+        card.append(header, fields);
+        list.append(card);
+        Object.assign(item, {card, checkbox, fields});
+    }
+    updateSelection();
+}
+
+function chooseGroup() {
+    element("importGroup").value = detected.value;
+    const groups = [...new Set(activeRows().flatMap(groupsFor))];
+    element("subgroups").replaceChildren(...groups.map(group => new Option(group, group)));
+    subgroup.value = groups.length === 1 ? groups[0] : "";
+    subgroup.required = groups.length > 1;
+    subgroup.placeholder = groups.join(" or ") || "Optional";
+    element("firstPhase").value = "";
+    showRows();
+}
+
+detected.addEventListener("change", chooseGroup);
+subgroup.addEventListener("input", updateSelection);
+element("firstPhase").addEventListener("change", event => {
+    const slots = new Map();
+    for (const item of activeRows()) {
+        if (item.interval !== 2 || !eligible(item)) continue;
+        const key = item.weekday + "-" + item.time;
+        const index = slots.get(key) || 0;
+        slots.set(key, index + 1);
+        const first = Number(event.target.value);
+        item.phase = first ? (index % 2 ? 3 - first : first) : "";
+    }
+    showRows();
+});
+
+element("openTimetable").onclick = () => {
+    analyzeForm.reset();
+    review.reset();
+    analyzeForm.hidden = false;
+    review.hidden = true;
+    statusText("analysisStatus", "");
+    statusText("reviewError", "");
+    importDialog.showModal();
+};
+element("cancelTimetable").onclick = () => importDialog.close();
+importDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+importDialog.addEventListener("close", () => analysis?.abort());
+drop.addEventListener("dragover", event => {
+    event.preventDefault();
+    drop.classList.add("dragging");
+});
+drop.addEventListener("dragleave", () => drop.classList.remove("dragging"));
+drop.addEventListener("drop", event => {
+    event.preventDefault();
+    drop.classList.remove("dragging");
+    if (event.dataTransfer.files.length === 1) analyzeForm.elements.file.files = event.dataTransfer.files;
+    else statusText("analysisStatus", "Choose one file at a time.");
+});
+
+analyzeForm.onsubmit = async event => {
+    event.preventDefault();
+    const body = new FormData(analyzeForm);
+    const kind = body.get("kind");
+    const submit = analyzeForm.querySelector("button");
+    submit.disabled = true;
+    analyzeForm.elements.kind.disabled = true;
+    analysis = new AbortController();
+    statusText("analysisStatus", "Analyzing document…");
+    try {
+        const result = await calendarRequest(analyzeForm.action, {method:"POST", body, signal:analysis.signal});
+        candidates = result.events.map(item => ({...item, selected:true}));
+        const groups = [...new Set(candidates.map(item => item.group))];
+        detected.replaceChildren(...groups.map(group => new Option(group || "Unrecognized group", group)));
+        element("semesterOptions").hidden = kind === "Exam";
+        element("semesterStart").required = element("semesterEnd").required = kind === "Class";
+        element("replaceBatch").replaceChildren(new Option("New timetable", ""),
+            ...batches.filter(batch => batch.kind === kind).map(batch => new Option("Replace " + batch.label + " (#" + batch.id + ")", batch.id)));
+        chooseGroup();
+        analyzeForm.hidden = true;
+        review.hidden = false;
+        statusText("analysisStatus", "Timetable detected. " + candidates.length + " events across " + groups.length + " group(s).");
+    } catch (error) {
+        if (error.name !== "AbortError") statusText("analysisStatus", error.message);
+    } finally {
+        submit.disabled = false;
+        analyzeForm.elements.kind.disabled = false;
+    }
+};
+
+review.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const group = element("importGroup").value.trim();
+    const kind = candidates[0].type;
+    const first = element("semesterStart").value;
+    const last = element("semesterEnd").value;
+    const replace = Number(element("replaceBatch").value);
+    if (replace && !confirm("Replace the selected timetable and its edited occurrences?")) return;
+    const selectedRows = activeRows().filter(item => item.selected && eligible(item));
+    if (!selectedRows.length) return;
+    const knownGroups = activeRows().flatMap(groupsFor);
+    if (knownGroups.length && !knownGroups.includes(subgroup.value.trim().toUpperCase())) {
+        statusText("reviewError", "Choose a detected subgroup or correct the subgroup labels first.");
+        return;
+    }
+    const events = selectedRows.map(({fields, checkbox, card, ...item}) => ({...item, group}));
+    const label = [group, subgroup.value, kind, first || events[0].date].filter(Boolean).join(" · ");
+    busy = true;
+    element("cancelTimetable").disabled = true;
+    updateSelection();
+    statusText("reviewError", "Saving…");
+    try {
+        const result = await persist({action:"import", kind, group, subgroup:subgroup.value, first, last, replace, events, label});
+        selected = asDate(first && kind === "Class" ? first : events[0].date);
+        updateCalendar();
+        importDialog.close();
+        statusText("importNotice", result.count
+            ? "Import successful. " + result.count + (kind === "Exam" ? " exams" : " classes") + " added (" + result.slots + " calendar entries)."
+            : "These events are already in your calendar.");
+        element("importNotice").scrollIntoView({block:"center"});
+    } catch (error) {
+        statusText("reviewError", error.message);
+    } finally {
+        busy = false;
+        element("cancelTimetable").disabled = false;
+        updateSelection();
+    }
+};
+
+function openEvent(event) {
+    currentEvent = event;
+    const fields = element("eventFields");
+    fields.replaceChildren();
+    element("eventTitle").textContent = event.type + (event.interval === 2 ? " · Every two weeks" : event.interval ? " · Weekly" : "");
+    element("editScope").hidden = !event.series;
+    element("editScope").querySelector("select").value = "one";
+    eventFields(fields, {...event}, false);
+    statusText("eventError", "");
+    editor.showModal();
+}
+
+async function editOccurrence(action) {
+    if (busy) return;
+    const series = Boolean(currentEvent.series) && element("editScope").querySelector("select").value === "series";
+    if (action === "delete" && !confirm(series ? "Delete this entire series?" : "Delete this event?")) return;
+    const item = {...currentEvent};
+    for (const field of element("eventFields").querySelectorAll("input")) item[field.dataset.field] = field.value.trim();
+    busy = true;
+    try {
+        await persist({action, id:currentEvent.id, series, event:item});
+        if (action === "edit") selected = asDate(item.date);
+        updateCalendar();
+        editor.close();
+    } catch (error) {
+        statusText("eventError", error.message);
+    } finally {
+        busy = false;
+    }
+}
+element("editEvent").onsubmit = event => {
+    event.preventDefault();
+    editOccurrence("edit");
+};
+element("deleteEvent").onclick = () => editOccurrence("delete");
+element("closeEvent").onclick = () => editor.close();
+async function initializeSchedule() {
+    if (list(data.events).length) {
+        try {
+            await persist({action:"migrate", events:data.events});
+            delete data.events;
+            saveData();
+            return;
+        } catch {
+            statusText("importNotice", "Earlier events are still on this browser. Reload to retry migration.");
+        }
+    }
+    await refreshSchedule();
+}
+initializeSchedule().catch(error => statusText("importNotice", error.message));

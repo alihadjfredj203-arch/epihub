@@ -1,0 +1,23 @@
+{% extends "app_shell.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<section class="page-heading"><p class="eyebrow">Activity</p><h1>Notifications</h1><p>Exchange updates, academic activity, and campus announcements.</p></section>
+<nav class="tabs" aria-label="Notification categories">
+    <a href="{{ url_for('notifications.index', state=state) }}" {% if not category %}aria-current="page"{% endif %}>All</a>
+    {% for key, label in categories.items() %}<a href="{{ url_for('notifications.index', category=key, state=state) }}" {% if category == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<section class="panel">
+    <div class="section-head"><h2>{{ 'Unread notifications' if state == 'unread' else 'Notification history' }}</h2><a class="text-link" href="{{ url_for('notifications.index', category=category, state='' if state == 'unread' else 'unread') }}">{{ 'Show all' if state == 'unread' else 'Unread only' }}</a></div>
+    <ul class="inbox">
+        {% for row in rows %}
+        <li class="{{ 'is-unread' if not row.read_at else '' }}">
+            <span class="tile-icon">{{ icon({'EXCHANGE':'exchange', 'ACADEMIC':'book', 'CAMPUS':'bell'}[row.category]) }}</span>
+            <div><strong>{{ row.message }}</strong><small>{{ categories[row.category] }} · {{ row.created_at }} UTC · {{ 'Read' if row.read_at else 'Unread' }}</small></div>
+            <form method="post" action="{{ url_for('notifications.index', category=category, state=state) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ row.id }}"><button class="button button-outline" type="submit">{{ 'Mark unread' if row.read_at else 'Mark read' }}</button></form>
+        </li>
+        {% else %}<li><p class="empty-state">No notifications in this view.</p></li>{% endfor %}
+    </ul>
+    {% if more %}<a class="text-link" href="{{ url_for('notifications.index', category=category, state=state, before=rows[-1].id) }}">Older notifications {{ icon('arrow') }}</a>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,222 @@
+import io
+import re
+import tempfile
+import unittest
+from datetime import date
+from unittest.mock import patch
+from uuid import uuid4
+import json
+from pathlib import Path
+
+from PIL import Image
+
+from backend import create_app
+from backend.db import db
+
+PASSWORD = "This is a test passphrase"
+MARKET = "/pages/marketplace.html"
+DASHBOARD = "/pages/dashboard.html"
+
+
+class ModuleTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.app = create_app({"DATABASE": Path(directory.name) / "test.sqlite3", "TESTING": True})
+
+    def token(self, client, path="/profile"):
+        response = client.get(path)
+        self.assertEqual(response.status_code, 200)
+        return re.search(rb'name="csrf_token" value="([^"]+)"', response.data)[1].decode()
+
+    def post(self, client, path, token=None, **data):
+        return client.post(path, data={"csrf_token": token or self.token(client), **data})
+
+    def student(self, name, phone=""):
+        client = self.app.test_client()
+        email = f"{name}@example.com"
+        response = self.post(client, "/register", self.token(client, "/register"),
+                             first_name=name.title(), last_name="Student", email=email,
+                             phone_number=phone, password=PASSWORD)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(self.post(client, "/login", self.token(client, "/login"),
+                                   email=email, password=PASSWORD).status_code, 303)
+        return client
+
+    def listing(self, client, title):
+        picture = io.BytesIO()
+        Image.new("RGB", (64, 64), "red").save(picture, "PNG")
+        picture.seek(0)
+        self.assertEqual(self.post(client, "/marketplace/publish", title=title,
+                                   description="Available for exchange", category="Books", condition="Good",
+                                   image=(picture, "item.png")).status_code, 303)
+        with self.app.app_context():
+            return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
+
+    def test_timetable_recurrence_ownership_and_atomic_replacement(self):
+        alice = self.student("alice")
+        bob = self.student("bob")
+        url = "/schedule/events"
+        token = self.token(alice)
+
+        def submit(**data):
+            return self.post(alice, url, token, payload=json.dumps(data))
+
+        entry = dict(subject="Contrôle", time="08:30", end="10:00", group="Engineering",
+                     weekday=0, room="Lab 2", interval=2, phase=2, subgroup="A1/A2")
+        batch = dict(action="import", kind="Class", label="Autumn", group="Engineering", subgroup="A1",
+                     first="2026-11-02", last="2026-11-30", events=[entry])
+        self.assertEqual(submit(**batch).json["slots"], 2)
+        self.assertEqual(submit(**batch).json["slots"], 0)
+        data = alice.get(url).json
+        self.assertEqual([row["date"] for row in data["events"]], ["2026-11-09", "2026-11-23"])
+        self.assertEqual(bob.get(url).json["events"], [])
+        event = data["events"][0]
+        self.assertEqual(self.post(bob, url, payload=json.dumps(dict(action="delete", id=event["id"]))).status_code, 404)
+        self.assertEqual(submit(action="edit", id=event["id"], event=dict(event, room="B")).status_code, 200)
+        self.assertEqual([row["room"] for row in alice.get(url).json["events"]], ["B", "Lab 2"])
+        self.assertEqual(submit(action="edit", id=event["id"], series=True, event=dict(event, room="C")).status_code, 200)
+        self.assertEqual([row["room"] for row in alice.get(url).json["events"]], ["C", "C"])
+        batch["replace"] = data["batches"][0]["id"]
+        batch["events"].append(dict(entry, subgroup="A2"))
+        self.assertEqual(submit(**batch).status_code, 400)
+        self.assertEqual(len(alice.get(url).json["events"]), 2)
+        batch["events"] = [dict(entry, interval=1)]
+        self.assertEqual(submit(**batch).json["slots"], 5)
+        exam = dict(entry, date="2026-11-03", subject="Exam")
+        self.assertEqual(submit(**dict(batch, replace=0, kind="Exam", events=[exam])).json["slots"], 1)
+        event = alice.get(url).json["events"][0]
+        self.assertEqual(submit(action="delete", id=event["id"], series=True).status_code, 200)
+        remaining = alice.get(url).json["events"]
+        self.assertEqual(len(remaining), 1)
+        self.assertIsNone(remaining[0]["series"])
+        self.assertEqual(remaining[0]["date"], "2026-11-03")
+        self.assertEqual(alice.post(url).status_code, 403)
+        self.assertEqual(self.post(alice, "/schedule/analyze", token, kind="Exam",
+                                   file=(io.BytesIO(b"invalid"), "bad.txt")).status_code, 400)
+
+    @patch("backend.wallet.campus_today", return_value=date(2026, 1, 4))
+    def test_wallet_history(self, _today):
+        alice = self.student("alice")
+        bob = self.student("bob")
+        url = "/wallet/transactions"
+        token = self.token(alice)
+        dates = ["2025-12-28", "2025-12-29", "2025-12-31", "2026-01-01"] + ["2026-01-04"] * 7
+        records = [dict(description=f"Entry {i}", amount=1, type="income", date=day)
+                   for i, day in enumerate(dates)]
+        records.insert(0, dict(description="Old", amount=2, type="expense"))
+        for _ in range(2):
+            response = self.post(alice, "/wallet/import", token, wallet=json.dumps(dict(balance=20, transactions=records)))
+            self.assertEqual(response.status_code, 204)
+        expected = dict(balance=20000, expenses=2000, recharges=11000, count=12)
+        for period, count in [("today", 7), ("week", 10), ("month", 8), ("previous", 3),
+                              ("custom&from=2025-12-31&to=2026-01-01", 2),
+                              ("custom&from=2024-02-29&to=2024-02-29", 0), ("all", 12)]:
+            result = alice.get(f"{url}?period={period}").get_json()
+            self.assertEqual(result["summary"], expected)
+            self.assertEqual(result["total"], count)
+            self.assertEqual(len(result["transactions"]), min(5, count))
+        result = alice.get(f"{url}?period=today&page=2").get_json()
+        self.assertEqual([row["description"] for row in result["transactions"]], ["Entry 5", "Entry 4"])
+        self.assertEqual(alice.get(f"{url}?page=999").get_json()["transactions"][-1]["description"], "Old")
+        self.assertEqual(bob.get(url + "?user_id=1").get_json()["total"], 0)
+        self.assertEqual(alice.get(url + "?period=custom&from=2026-02-30&to=2026-04-01").status_code, 400)
+        self.assertEqual(alice.get(url + "?period=custom&from=2026-02-01&to=2026-01-01").status_code, 400)
+        self.assertEqual(alice.post(url).status_code, 403)
+        fields = dict(description="Lunch", type="expense", amount="3.125", request_id=str(uuid4()))
+        self.assertEqual(self.post(bob, url, **fields).status_code, 409)
+        for _ in range(2):
+            self.assertEqual(self.post(alice, url, token, **fields).status_code, 204)
+        updated = alice.get(url).get_json()
+        self.assertEqual(updated["summary"]["balance"], 16875)
+        self.assertEqual(updated["transactions"][0]["description"], "Lunch")
+
+    def proposal(self, client, target, offer, contact=""):
+        self.assertEqual(self.post(client, "/marketplace/propose", listing=target,
+                                   offer=offer, contact=contact).status_code, 303)
+        with self.app.app_context():
+            return db().execute("SELECT id FROM proposals WHERE listing_id = ? AND offer_id = ?",
+                                (target, offer)).fetchone()["id"]
+
+    def test_exchange_closes_conflicts_and_shares_contacts_only_after_consent(self):
+        alice = self.student("alice", "+216 20123456")
+        bruno = self.student("bruno", "+216 20987654")
+        chris = self.student("chris")
+        target = self.listing(alice, "Linear algebra book")
+        offer = self.listing(bruno, "Geometry book")
+        alternate = self.listing(chris, "History book")
+        self.assertIn(b"Linear algebra book", bruno.get(f"{MARKET}?q=algebra").data)
+        image_response = bruno.get(f"/marketplace/images/{target}")
+        self.assertEqual(image_response.mimetype, "image/jpeg")
+        image_response.close()
+        self.assertEqual(bruno.post("/marketplace/propose").status_code, 403)
+        proposal_id = self.proposal(bruno, target, offer, "phone")
+        other = self.proposal(chris, target, alternate)
+        self.assertNotIn(b"20987654", alice.get(f"{MARKET}?tab=received").data)
+        self.assertEqual(self.post(chris, "/marketplace/decision", proposal=proposal_id,
+                                   action="accept", contact="email").status_code, 404)
+        self.assertEqual(self.post(alice, "/marketplace/decision", proposal=proposal_id,
+                                   action="accept", contact="phone").status_code, 303)
+        self.assertEqual(self.post(alice, "/marketplace/decision", proposal=proposal_id,
+                                   action="accept", contact="phone").status_code, 409)
+        self.assertIn(b"20987654", alice.get(f"{MARKET}?tab=received").data)
+        self.assertIn(b"20123456", bruno.get(f"{MARKET}?tab=sent").data)
+        self.assertNotIn(b"20123456", chris.get(f"{MARKET}?tab=sent").data)
+        self.assertNotIn(b"Linear algebra book", chris.get(MARKET).data)
+        self.assertNotIn(b"Geometry book", chris.get(MARKET).data)
+        self.assertEqual(chris.get(f"/marketplace/images/{target}").status_code, 404)
+        self.assertIn(b"was accepted", bruno.get("/notifications").data)
+        with self.app.app_context():
+            self.assertEqual(db().execute("SELECT status FROM proposals WHERE id = ?", (other,)).fetchone()[0], "CLOSED")
+        self.assertEqual(self.post(bruno, "/marketplace/revoke-contact", proposal=proposal_id,
+                                   tab="sent").status_code, 303)
+        self.assertNotIn(b"20987654", alice.get(f"{MARKET}?tab=received").data)
+        self.assertNotIn(b"20123456", bruno.get(f"{MARKET}?tab=sent").data)
+
+    def test_rejection_and_listing_withdrawal(self):
+        alice = self.student("alice")
+        bruno = self.student("bruno")
+        target = self.listing(alice, "Notebook")
+        offer = self.listing(bruno, "Pencil")
+        proposal_id = self.proposal(bruno, target, offer, "email")
+        self.assertEqual(self.post(alice, "/marketplace/decision", proposal=proposal_id,
+                                   action="reject").status_code, 303)
+        self.assertIn(b"Notebook", bruno.get(MARKET).data)
+        self.assertNotIn(b"bruno@example.com", alice.get(f"{MARKET}?tab=received").data)
+        self.assertEqual(self.post(bruno, "/marketplace/withdraw", listing=target).status_code, 404)
+        self.assertEqual(self.post(alice, "/marketplace/withdraw", listing=target).status_code, 303)
+        self.assertNotIn(b"Notebook", bruno.get(MARKET).data)
+
+    def test_private_resources_and_notification_read_state(self):
+        alice = self.student("alice")
+        bruno = self.student("bruno")
+        invalid = io.BytesIO(b"<html>not a PDF</html>")
+        self.assertEqual(self.post(alice, "/resources", title="Notes", subject="History", kind="Course",
+                                   file=(invalid, "bad.pdf")).status_code, 400)
+        pdf_data = b"%PDF-1.4\n%%EOF\n"
+        self.assertEqual(self.post(alice, "/resources", title="Notes", subject="History", kind="Course",
+                                   file=(io.BytesIO(pdf_data), "notes.pdf")).status_code, 303)
+        self.assertIn(b"Notes", alice.get(DASHBOARD).data)
+        self.assertNotIn(b"Notes", bruno.get(DASHBOARD).data)
+        with self.app.app_context():
+            resource_id = db().execute("SELECT id FROM academic_resources").fetchone()[0]
+            notification_id = db().execute("SELECT id FROM notifications").fetchone()[0]
+        file = alice.get(f"/resources/{resource_id}")
+        self.assertEqual(file.data, pdf_data)
+        self.assertIn("attachment", file.headers["Content-Disposition"])
+        self.assertEqual(bruno.get(f"/resources/{resource_id}").status_code, 404)
+        self.assertEqual(self.post(bruno, f"/resources/{resource_id}/delete").status_code, 404)
+        self.assertEqual(self.post(bruno, "/notifications", id=notification_id).status_code, 404)
+        self.assertIn(b"Added to your academic library", alice.get("/notifications?state=unread").data)
+        self.assertEqual(self.post(alice, "/notifications", id=notification_id).status_code, 303)
+        self.assertNotIn(b"Added to your academic library", alice.get("/notifications?state=unread").data)
+        self.assertEqual(self.post(alice, "/notifications", id=notification_id).status_code, 303)
+        self.assertEqual(self.post(alice, f"/resources/{resource_id}/delete").status_code, 303)
+        self.assertEqual(alice.get(f"/resources/{resource_id}").status_code, 404)
+        result = self.app.test_cli_runner().invoke(args=["publish-announcement", "Library closes at 17:00"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn(b"Library closes at 17:00", bruno.get("/notifications?category=CAMPUS").data)
+
+
+if __name__ == "__main__":
+    unittest.main()

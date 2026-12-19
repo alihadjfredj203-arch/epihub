@@ -1,0 +1,148 @@
+import hashlib
+import secrets
+import time
+from functools import wraps
+
+from flask import abort, current_app, g, redirect, request, url_for
+
+from .db import db, write_transaction
+
+COOKIE_NAME = "campushub_session"
+SESSION_SECONDS = 8 * 60 * 60
+FORM_SECONDS = 30 * 60
+LOGIN_WINDOW = 15 * 60
+
+
+def digest(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def load_session():
+    g.session = None
+    g.user = None
+    token = request.cookies.get(COOKIE_NAME, "")
+    if len(token) != 43 or not token.isascii():
+        return
+    g.session = db().execute(
+        "SELECT * FROM sessions WHERE token_hash = ? AND expires_at > ?",
+        (digest(token), int(time.time())),
+    ).fetchone()
+    if g.session is not None and g.session["user_id"] is not None:
+        g.user = active_session_user(db())
+        if g.user is None:
+            g.session = None
+
+
+def active_session_user(connection):
+    return connection.execute(
+        """SELECT users.id, first_name, last_name, email, role, status, created_at,
+                  updated_at, last_login
+           FROM users JOIN sessions ON sessions.user_id = users.id
+           WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND status = 'ACTIVE'""",
+        (g.session["token_hash"], int(time.time())),
+    ).fetchone()
+
+
+def require_current_user(connection, role=None):
+    # Recheck inside the write transaction in case another request revoked access.
+    user = active_session_user(connection)
+    if user is None or (role is not None and user["role"] != role):
+        abort(403)
+    return user
+
+
+def issue_session(connection, user_id=None):
+    token = secrets.token_urlsafe(32)
+    csrf = secrets.token_urlsafe(32)
+    lifetime = FORM_SECONDS if user_id is None else SESSION_SECONDS
+    now = int(time.time())
+    connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+    connection.execute(
+        "INSERT INTO sessions VALUES (?, ?, ?, ?)",
+        (digest(token), csrf, user_id, now + lifetime),
+    )
+    return token, csrf, lifetime
+
+
+def csrf_token():
+    if g.session is not None:
+        return g.session["csrf_token"]
+    if "new_session" not in g:
+        with write_transaction() as connection:
+            g.new_session = issue_session(connection)
+    return g.new_session[1]
+
+
+def protect_post():
+    if request.method == "POST":
+        supplied = request.form.get("csrf_token", "")
+        if (g.session is None or len(supplied) != 43 or not supplied.isascii()
+                or not secrets.compare_digest(supplied, g.session["csrf_token"])):
+            abort(403, "Your form session expired or was invalid. Reopen the form and try again.")
+
+
+def apply_session_cookie(response):
+    if "new_session" in g:
+        token, _, lifetime = g.new_session
+        response.set_cookie(
+            COOKIE_NAME, token, max_age=lifetime, httponly=True, samesite="Lax",
+            secure=current_app.config["SECURE_COOKIES"],
+        )
+    elif g.get("clear_session"):
+        response.delete_cookie(
+            COOKIE_NAME, httponly=True, samesite="Lax",
+            secure=current_app.config["SECURE_COOKIES"],
+        )
+    return response
+
+
+def revoke_user_sessions(connection, user_id):
+    connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    if g.user["id"] == user_id:
+        g.clear_session = True
+
+
+def reserve_login_attempt(email):
+    now = int(time.time())
+    buckets = [(f"ip:{request.remote_addr}", 50)]
+    if email is not None:
+        buckets.append((f"account:{digest(email)}", 8))
+    with write_transaction() as connection:
+        connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
+        for key, limit in buckets:
+            row = connection.execute(
+                "SELECT attempts, expires_at FROM login_limits WHERE bucket = ?", (key,),
+            ).fetchone()
+            if row is not None and row["attempts"] >= limit:
+                return row["expires_at"] - now
+        connection.executemany(
+            """INSERT INTO login_limits (bucket, attempts, expires_at) VALUES (?, 1, ?)
+               ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1""",
+            [(key, now + LOGIN_WINDOW) for key, _ in buckets],
+        )
+    return 0
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            if request.method in {"GET", "HEAD"}:
+                return redirect(url_for("auth.login"))
+            abort(401)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def roles_required(*roles):
+    def decorate(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if g.user["role"] not in roles:
+                abort(403)
+            return view(*args, **kwargs)
+
+        return wrapped
+    return decorate

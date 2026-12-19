@@ -1,0 +1,40 @@
+{% extends "account_base.html" %}
+{% set registering = mode == 'register' %}
+{% set heading = 'Create your account' if registering else 'Log in' %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<div class="auth-layout public-width">
+<aside class="auth-aside">
+    <div><p class="eyebrow">EPI Educational Group</p><h2>Your campus.<br>One hub.</h2><p>Your schedule, campus wallet, library, and student exchange in one place.</p></div>
+    <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni · CC BY-SA 3.0</a>
+</aside>
+<section class="account-card">
+    <h1>{{ heading }}</h1>
+    {% if error %}<p class="account-error" role="alert">{{ error }}</p>{% endif %}
+    {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+    <form class="account-form" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if registering %}
+            {% include "profile_fields.html" %}
+        {% else %}
+            <label>Email
+                <input type="email" name="email" autocomplete="username" maxlength="254"
+                       value="{{ values.get('email', '') }}" required>
+            </label>
+        {% endif %}
+        <label>Password
+            <input type="password" name="password" maxlength="128" required
+                   {% if registering %}minlength="15" autocomplete="new-password" aria-describedby="password-help"
+                   {% else %}autocomplete="current-password"{% endif %}>
+        </label>
+        {% if registering %}<p id="password-help">Use at least 15 characters.</p>{% endif %}
+        <button type="submit">{{ heading }}</button>
+    </form>
+    {% if registering %}
+        <p>Already registered? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+    {% else %}
+        <p>New to EPIHUB? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+    {% endif %}
+</section>
+</div>
+{% endblock %}

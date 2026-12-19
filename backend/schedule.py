@@ -1,0 +1,231 @@
+import hashlib
+import json
+import re
+import sqlite3
+import subprocess
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+from threading import BoundedSemaphore
+from uuid import uuid4
+
+from flask import Blueprint, abort, g, request
+
+from .db import db, write_transaction
+from .security import login_required, require_current_user
+
+bp = Blueprint("schedule", __name__, url_prefix="/schedule")
+analysis_slot = BoundedSemaphore(1)
+
+
+def check(condition, message="Check the event details."):
+    if not condition:
+        raise ValueError(message)
+
+
+def day(value):
+    try:
+        result = date.fromisoformat(value)
+        check(result.isoformat() == value and 1900 <= result.year <= 2200, "Check the calendar date.")
+        return result
+    except (TypeError, ValueError):
+        raise ValueError("Enter a valid date.")
+
+
+def clean(value, required=False):
+    check(isinstance(value, str) and len(value) <= 160 and "\0" not in value)
+    check(not required or value.strip(), "Complete the required fields.")
+    return value.strip()
+
+
+@bp.post("/analyze")
+@login_required
+def analyze():
+    kind = request.form.get("kind")
+    upload = request.files.get("file")
+    if not upload or kind not in ("Class", "Exam"):
+        return {"error": "Choose a timetable and document type."}, 400
+    extension = Path(upload.filename).suffix.lower()[1:]
+    content = upload.read(10 * 1024 * 1024 + 1)
+    if extension not in ("pdf", "png", "jpg", "jpeg") or not 0 < len(content) <= 10 * 1024 * 1024:
+        return {"error": "Choose a PDF, PNG or JPEG up to 10 MB."}, 400
+    if not analysis_slot.acquire(blocking=False):
+        return {"error": "Another timetable is being analyzed. Try again shortly."}, 429
+    try:
+        # Isolate native PDF and OCR processing and bound the lifetime of each job.
+        process = subprocess.run(
+            [sys.executable, "-m", "backend.recognition", extension, kind],
+            cwd=Path(__file__).resolve().parent.parent, input=content, capture_output=True, timeout=65,
+        )
+        if process.returncode == 2:
+            return {"error": "Local OCR is unavailable. Check the OCR installation."}, 503
+        events = json.loads(process.stdout) if process.returncode == 0 else []
+        if not events or len(events) > 200:
+            return {"error": "Unable to recognize timetable. Check the type or try a clearer, cropped table."}, 422
+        return {"events": events}
+    except subprocess.TimeoutExpired:
+        return {"error": "Analysis timed out. Try a smaller document."}, 422
+    finally:
+        analysis_slot.release()
+
+
+def event_fields(item, kind):
+    check(isinstance(item, dict) and kind in ("Class", "Exam"))
+    subject = clean(item.get("subject"), True)
+    start = clean(item.get("time"), True)
+    finish = clean(item.get("end", ""))
+    for value in (start, finish):
+        check(not value or re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value), "Check the time.")
+    check(not finish or finish > start, "End time must be later than start time.")
+    details = {key: clean(item.get(key, "")) for key in ("teacher", "room", "floor", "session", "group", "subgroup")}
+    return subject, start, finish, details
+
+
+def occurrences(item, kind, form):
+    if kind == "Exam":
+        return [day(item.get("date"))], 0
+    first, last = day(form.get("first")), day(form.get("last"))
+    check(0 <= (last-first).days <= 366, "Select a semester of up to one year.")
+    weekday, interval = item.get("weekday"), item.get("interval")
+    check(type(weekday) is int and weekday in range(7) and type(interval) is int and interval in (1, 2),
+          "Check weekday and frequency.")
+    monday = first - timedelta(days=first.weekday())
+    current = monday + timedelta(days=weekday)
+    if interval == 2:
+        check(item.get("phase") in (1, 2), "Choose the starting week for each alternating class.")
+        current += timedelta(weeks=item["phase"]-1)
+    dates = []
+    while current <= last:
+        if current >= first:
+            dates.append(current)
+        current += timedelta(weeks=interval)
+    check(dates, "A class has no dates in the selected semester.")
+    return dates, interval
+
+
+def bulk(connection, owner, form):
+    kind = form.get("kind")
+    check(kind in ("Class", "Exam"))
+    group = clean(form.get("group"), True)
+    subgroup = clean(form.get("subgroup", "")).upper()
+    items = form.get("events")
+    check(isinstance(items, list) and 1 <= len(items) <= 200, "Select at least one event.")
+    replace = form.get("replace")
+    if replace:
+        check(type(replace) is int and 0 < replace < 2**63)
+        removed = connection.execute("DELETE FROM timetable_imports WHERE user_id=? AND id=? AND kind=?",
+                                     (owner, replace, kind))
+        if not removed.rowcount:
+            abort(404)
+    batch = connection.execute("INSERT INTO timetable_imports(user_id,label,kind) VALUES (?,?,?)",
+                               (owner, clean(form.get("label"), True), kind)).lastrowid
+    count = slots = 0
+    for item in items:
+        subject, start, finish, details = event_fields(item, kind)
+        check(finish and details["group"] == group, "Check the selected group and end times.")
+        groups = [part.strip().upper() for part in details["subgroup"].split("/") if part.strip()]
+        check(not groups or subgroup in groups, "Choose the matching subgroup.")
+        if groups:
+            details["subgroup"] = subgroup
+        dates, interval = occurrences(item, kind, form)
+        details["interval"] = interval
+        series = uuid4().hex if interval else None
+        inserted = connection.executemany(
+            """INSERT INTO calendar_events(user_id,batch,series,day,start,finish,subject,kind,details)
+               VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+            [(owner, batch, series, d.isoformat(), start, finish, subject, kind, json.dumps(details)) for d in dates],
+        ).rowcount
+        count += int(inserted > 0)
+        slots += inserted
+    check(not replace or slots, "All events already exist. The prior timetable was kept.")
+    if not slots:
+        connection.execute("DELETE FROM timetable_imports WHERE id=? AND user_id=?", (batch, owner))
+    return {"count": count, "slots": slots}
+
+
+def personal(connection, owner, form):
+    items = form.get("events")
+    check(isinstance(items, list) and 0 < len(items) <= 2000)
+    if form["action"] == "migrate":
+        fingerprint = hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+        if not connection.execute("INSERT OR IGNORE INTO calendar_migrations VALUES (?,?)",
+                                  (owner, fingerprint)).rowcount:
+            return {"count": 0}
+    else:
+        check(len(items) == 1)
+    for item in items:
+        check(isinstance(item, dict))
+        kind = item.get("type")
+        subject, start, finish, details = event_fields(item, kind)
+        connection.execute(
+            """INSERT INTO calendar_events(user_id,day,start,finish,subject,kind,details)
+               VALUES (?,?,?,?,?,?,?)""",
+            (owner, day(item.get("date")).isoformat(), start, finish, subject, kind, json.dumps(details)),
+        )
+    return {"count": len(items)}
+
+
+def change(connection, owner, form):
+    event_id = form.get("id")
+    check(isinstance(event_id, int) and 0 < event_id < 2**63)
+    row = connection.execute("SELECT * FROM calendar_events WHERE id=? AND user_id=?", (event_id, owner)).fetchone()
+    if not row:
+        abort(404)
+    series = row["series"] if form.get("series") else None
+    if form.get("action") == "delete":
+        connection.execute("DELETE FROM calendar_events WHERE user_id=? AND (id=? OR series=?)",
+                           (owner, event_id, series))
+    else:
+        item = form.get("event")
+        subject, start, finish, details = event_fields(item, row["kind"])
+        if row["batch"]:
+            check(finish)
+            details["interval"] = json.loads(row["details"])["interval"]
+        shift = (day(item.get("date")) - day(row["day"])).days
+        # Move later occurrences first when shifting forward to avoid temporary collisions.
+        rows = connection.execute("SELECT id,day FROM calendar_events WHERE user_id=? AND (id=? OR series=?) ORDER BY day",
+                                  (owner, event_id, series)).fetchall()
+        if shift > 0:
+            rows.reverse()
+        for occurrence in rows:
+            new_day = day(occurrence["day"]) + timedelta(days=shift)
+            connection.execute(
+                "UPDATE calendar_events SET day=?,start=?,finish=?,subject=?,details=? WHERE user_id=? AND id=?",
+                (day(new_day.isoformat()).isoformat(), start, finish, subject, json.dumps(details), owner, occurrence["id"]),
+            )
+    return {"count": 1}
+
+
+@bp.route("/events", methods=["GET", "POST"])
+@login_required
+def events():
+    if request.method == "GET":
+        owner = g.user["id"]
+        rows = db().execute(
+            """SELECT id,series,day AS date,start AS time,finish AS end,subject,kind AS type,details
+               FROM calendar_events WHERE user_id=? ORDER BY day,start,id""", (owner,),
+        )
+        result = []
+        for row in rows:
+            item = dict(row)
+            item.update(json.loads(item.pop("details")))
+            result.append(item)
+        batches = db().execute(
+            "SELECT id,label,kind FROM timetable_imports WHERE user_id=? ORDER BY id DESC", (owner,),
+        )
+        return {"events": result, "batches": [dict(row) for row in batches]}
+    try:
+        form = json.loads(request.form.get("payload", "{}"))
+        check(isinstance(form, dict))
+        with write_transaction() as connection:
+            owner = require_current_user(connection)["id"]
+            if form.get("action") == "import":
+                return bulk(connection, owner, form)
+            if form.get("action") in ("migrate", "personal"):
+                return personal(connection, owner, form)
+            check(form.get("action") in ("edit", "delete"))
+            return change(connection, owner, form)
+    except sqlite3.IntegrityError:
+        return {"error": "This change overlaps an existing copy of the event."}, 409
+    except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+        return {"error": str(exc) if type(exc) is ValueError else "Check the event fields."}, 400

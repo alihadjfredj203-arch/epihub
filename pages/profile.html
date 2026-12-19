@@ -1,0 +1,31 @@
+{% extends "account_base.html" %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+<section class="account-card">
+    <h1>My profile</h1>
+    {% if error %}<p class="account-error" role="alert">{{ error }}</p>{% endif %}
+    {% if request.args.get('saved') %}<p role="status">Profile saved.</p>{% endif %}
+    <form class="account-form" method="post" action="{{ url_for('users.profile') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% include "profile_fields.html" %}
+        <label>Current password (required to change email)
+            <input type="password" name="current_password" autocomplete="current-password" maxlength="128">
+        </label>
+        <button type="submit">Save profile</button>
+    </form>
+</section>
+<section class="account-card">
+    <h2>Change password</h2>
+    <form class="account-form" method="post" action="{{ url_for('users.change_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Current password
+            <input type="password" name="current_password" autocomplete="current-password" maxlength="128" required>
+        </label>
+        <label>New password
+            <input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="128" required>
+        </label>
+        <p>Use at least 15 characters. Changing your password signs you out on all devices.</p>
+        <button type="submit">Change password</button>
+    </form>
+</section>
+{% endblock %}

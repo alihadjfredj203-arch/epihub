@@ -1,0 +1,67 @@
+import re
+import unicodedata
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from email_validator import EmailNotValidError, validate_email
+
+from .db import db
+
+ROLES = ("USER", "ADMIN", "SUPER_ADMIN")
+STATUSES = ("ACTIVE", "DISABLED")
+hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+
+# Use the same verification cost for unknown emails and existing accounts.
+dummy_hash = hasher.hash("EPIHUB dummy verification value")
+
+
+class InvalidAccount(ValueError):
+    pass
+
+
+def email_address(value):
+    try:
+        validated = validate_email(value.strip(), check_deliverability=False, allow_smtputf8=False)
+        return validated.ascii_email.lower()
+    except EmailNotValidError as error:
+        raise InvalidAccount("Enter a valid email address.") from error
+
+
+def profile_fields(form):
+    names = [unicodedata.normalize("NFC", form.get(key, "").strip())
+             for key in ("first_name", "last_name")]
+    if any(not 1 <= len(name) <= 80 or any(unicodedata.category(c) == "Cc" for c in name)
+           for name in names):
+        raise InvalidAccount("Enter a first and last name of up to 80 characters each.")
+    phone = form.get("phone_number", "").strip()
+    if phone and (not re.fullmatch(r"\+?[0-9 ().-]{7,25}", phone)
+                  or not 7 <= sum(c.isdigit() for c in phone) <= 15):
+        raise InvalidAccount("Enter a valid phone number or leave it blank.")
+    return (*names, email_address(form.get("email", "")), phone or None)
+
+
+def password_hash(password):
+    if not 15 <= len(password) <= 128:
+        raise InvalidAccount("Use a password between 15 and 128 characters.")
+    return hasher.hash(password)
+
+
+def matches_password(encoded, password):
+    if len(password) > 128:
+        return False
+    try:
+        return hasher.verify(encoded, password)
+    except VerificationError:
+        return False
+
+
+def insert_user(fields, encoded, role="USER"):
+    return db().execute(
+        """INSERT INTO users (first_name, last_name, email, phone_number, password_hash, role)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (*fields, encoded, role),
+    ).lastrowid
+
+
+def is_duplicate_email(error):
+    return str(error) == "UNIQUE constraint failed: users.email"

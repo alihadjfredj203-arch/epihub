@@ -1,0 +1,432 @@
+const dashboard = document.querySelector("[data-dashboard]");
+const element = id => document.getElementById(id);
+const storageKey = `epihub.dashboard.${dashboard.dataset.account}`;
+const money = new Intl.NumberFormat("en-TN", {style: "currency", currency: "TND"});
+const fullDate = new Intl.DateTimeFormat("en", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+const shortDate = new Intl.DateTimeFormat("en", {month: "short", day: "numeric"});
+const weekday = new Intl.DateTimeFormat("en", {weekday: "short"});
+const monthTitle = new Intl.DateTimeFormat("en", {month: "long", year: "numeric"});
+
+function readJSON(key, fallback) {
+    try {
+        return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function dateKey(date) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+function asDate(key) {
+    return new Date(`${key}T12:00:00`);
+}
+
+function addDays(date, days) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12);
+}
+
+function list(value) {
+    return Array.isArray(value) ? value : [];
+}
+
+function create(tag, content, className) {
+    const node = document.createElement(tag);
+    if (content) node.textContent = content;
+    if (className) node.className = className;
+    return node;
+}
+
+const data = readJSON(storageKey, {});
+let events = [];
+
+function saveData() {
+    try {
+        // Retain browser wallet records until SQLite confirms the import.
+        localStorage.setItem(storageKey, JSON.stringify(data));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+const walletForm = element("walletForm");
+const period = element("historyPeriod");
+const fromDate = element("historyFrom");
+const toDate = element("historyTo");
+const pageBar = element("historyPages");
+const historyStatus = element("historyStatus");
+const historyDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric"});
+let historyRequest;
+let requestId = crypto.randomUUID();
+
+function updateSummary(summary) {
+    const balance = money.format(summary.balance / 1000);
+    element("balance").textContent = balance;
+    element("walletPreview").textContent = `${balance} tracked balance`;
+    element("expenses").textContent = money.format(summary.expenses / 1000);
+    element("recharges").textContent = money.format(summary.recharges / 1000);
+    element("transactionCount").textContent = summary.count;
+    for (const [id, amount] of [["spendingMeter", summary.expenses], ["rechargeMeter", summary.recharges]]) {
+        const meter = element(id);
+        meter.max = Math.max(summary.expenses, summary.recharges, 1);
+        meter.value = amount;
+    }
+}
+
+function displayHistory(result) {
+    const {transactions, total, page, pages, page_size: size} = result;
+    const rows = transactions.map(record => {
+        const row = document.createElement("tr");
+        row.insertCell().textContent = record.description;
+        row.insertCell().textContent = record.recorded_on ? historyDate.format(asDate(record.recorded_on)) : "Undated";
+        row.insertCell().textContent = record.amount_millimes < 0 ? "Expense" : "Recharge";
+        row.insertCell().textContent = money.format(record.amount_millimes / 1000);
+        return row;
+    });
+    element("transactionList").replaceChildren(...rows);
+    pageBar.replaceChildren();
+    pageBar.hidden = !total;
+    if (!total) {
+        historyStatus.textContent = period.value === "all" ? "No transactions recorded yet." : "No transactions match these dates.";
+        return;
+    }
+    const first = (page - 1) * size + 1;
+    historyStatus.textContent = `Showing ${first}–${first + rows.length - 1} of ${total} ${total === 1 ? "transaction" : "transactions"}`;
+    function addPage(label, target, disabled = false) {
+        const button = create("button", String(label), "button-outline");
+        button.type = "button";
+        button.disabled = disabled;
+        if (typeof label === "number") {
+            button.setAttribute("aria-label", `Page ${label}`);
+            if (label === page) button.setAttribute("aria-current", "page");
+        }
+        button.addEventListener("click", () => loadHistory(target));
+        pageBar.append(button);
+    }
+    addPage("Previous", page - 1, page === 1);
+    const start = Math.max(1, Math.min(page - 4, pages - 9));
+    for (let number = start; number <= Math.min(pages, start + 9); number++) {
+        addPage(number, number);
+    }
+    addPage("Next", page + 1, page === pages);
+}
+
+async function loadHistory(page = 1) {
+    historyRequest?.abort();
+    historyRequest = new AbortController();
+    const url = new URL(walletForm.action);
+    const custom = period.value === "custom";
+    element("historyDates").hidden = !custom;
+    const incomplete = custom && (!fromDate.value || !toDate.value);
+    const reversed = custom && fromDate.value > toDate.value;
+    const invalid = incomplete || reversed;
+    url.searchParams.set("period", invalid ? "all" : period.value);
+    url.searchParams.set("page", page);
+    if (custom && !invalid) {
+        url.searchParams.set("from", fromDate.value);
+        url.searchParams.set("to", toDate.value);
+    }
+    const restoreFocus = pageBar.contains(document.activeElement);
+    pageBar.hidden = true;
+    element("transactionList").replaceChildren();
+    historyStatus.textContent = "Loading transactions…";
+    try {
+        const response = await fetch(url, {signal: historyRequest.signal});
+        if (response.redirected) throw new Error("Please sign in again to view your wallet.");
+        if (!response.ok) throw new Error("Could not load transactions. Reset filters to retry.");
+        const result = await response.json();
+        updateSummary(result.summary);
+        if (invalid) {
+            historyStatus.textContent = incomplete ? "Choose both dates." : "From must be on or before To.";
+            return;
+        }
+        displayHistory(result);
+        if (restoreFocus) pageBar.querySelector("[aria-current]")?.focus({preventScroll: true});
+    } catch (error) {
+        if (error.name !== "AbortError") historyStatus.textContent = error.message;
+    }
+}
+
+for (const field of [period, fromDate, toDate]) {
+    field.addEventListener("change", () => loadHistory());
+}
+element("resetHistory").addEventListener("click", () => {
+    period.value = "all";
+    fromDate.value = toDate.value = "";
+    loadHistory();
+});
+
+async function walletPost(url, fields) {
+    const body = new FormData();
+    body.set("csrf_token", walletForm.elements.csrf_token.value);
+    for (const [key, value] of Object.entries(fields)) body.set(key, value);
+    const response = await fetch(url, {method: "POST", body});
+    if (response.status === 403 || response.redirected) throw new Error("Please sign in again.");
+    if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        throw new Error(details.error || "Could not save wallet records. Check the details and try again.");
+    }
+}
+
+walletForm.addEventListener("input", () => { requestId = crypto.randomUUID(); });
+walletForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const feedback = element("walletFeedback");
+    feedback.hidden = false;
+    const description = element("description").value.trim();
+    if (!description) {
+        feedback.textContent = "Enter a transaction description.";
+        return;
+    }
+    const controls = [...walletForm.querySelectorAll("button, select, input:not([type=hidden])")];
+    controls.forEach(control => { control.disabled = true; });
+    feedback.textContent = "Recording…";
+    try {
+        await walletPost(walletForm.action, {
+            description, amount: element("amount").value, type: element("type").value, request_id: requestId
+        });
+        requestId = crypto.randomUUID();
+        walletForm.reset();
+        feedback.textContent = "Transaction recorded.";
+        await loadHistory();
+    } catch (error) {
+        feedback.textContent = error.message;
+    } finally {
+        controls.forEach(control => { control.disabled = false; });
+    }
+});
+
+async function importWallet(source) {
+    const transactions = list(source.transactions);
+    if (!transactions.length && !Number.isFinite(source.balance)) return;
+    const balance = Number.isFinite(source.balance) ? source.balance : 0;
+    await walletPost(walletForm.dataset.import, {wallet: JSON.stringify({transactions, balance})});
+}
+
+async function initializeWallet() {
+    try {
+        await importWallet(data);
+        if ("transactions" in data || "balance" in data) {
+            delete data.transactions;
+            delete data.balance;
+            saveData();
+        }
+    } catch {
+        element("walletFeedback").hidden = false;
+        element("walletFeedback").textContent = "Earlier wallet records are still on this browser. Reload to retry importing them.";
+    }
+    await loadHistory();
+    element("addTransaction").disabled = false;
+}
+
+const viewButtons = Array.from(document.querySelectorAll("[data-view]")).filter(button => button.tagName === "BUTTON");
+let view = "week";
+let selected = new Date();
+const todayKey = dateKey(selected);
+
+function eventsOn(key) {
+    return events.filter(event => event.date === key).sort((a, b) => a.time.localeCompare(b.time));
+}
+
+function showUpcoming() {
+    const now = new Date();
+    const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const upcoming = events.filter(event => event.date > todayKey || (event.date === todayKey && event.time >= currentTime))
+        .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
+    const entries = upcoming.slice(0, 4).map(event => {
+        const label = create("span", event.subject);
+        label.append(create("small", `${shortDate.format(asDate(event.date))} · ${event.time}${event.room ? ` · ${event.room}` : ""}`));
+        const row = create("li");
+        row.append(label);
+        return row;
+    });
+    element("upcoming").replaceChildren(...(entries.length ? entries : [create("li", "No upcoming events.")]));
+    element("schedulePreview").textContent = upcoming.length ? `${upcoming.length} upcoming ${upcoming.length === 1 ? "event" : "events"}` : "No upcoming events";
+}
+
+function updateCalendar(focusDay = false) {
+    const grid = element("calendarDays");
+    const currentKey = dateKey(selected);
+    const weekStart = addDays(selected, -(selected.getDay() + 6) % 7);
+    const first = new Date(selected.getFullYear(), selected.getMonth(), 1, 12);
+    const last = new Date(selected.getFullYear(), selected.getMonth() + 1, 0, 12);
+    grid.dataset.view = view;
+    grid.replaceChildren();
+    let focusTarget;
+    let days = [selected];
+    if (view === "week") {
+        days = Array.from({length: 7}, (_, index) => addDays(weekStart, index));
+    } else if (view === "month") {
+        const offset = (first.getDay() + 6) % 7;
+        days = Array.from({length: last.getDate() + offset}, (_, index) => index < offset ? null : addDays(first, index - offset));
+    }
+    if (view !== "day") {
+        for (let index = 0; index < 7; index++) {
+            grid.append(create("span", weekday.format(addDays(weekStart, index)), "calendar-label"));
+        }
+    }
+    for (const date of days) {
+        if (!date) {
+            grid.append(create("span"));
+            continue;
+        }
+        const key = dateKey(date);
+        const items = eventsOn(key);
+        const cell = create("div", null, "calendar-day");
+        const button = create("button", null, "date-number");
+        button.type = "button";
+        button.setAttribute("aria-label", `${fullDate.format(date)}, ${items.length} events`);
+        button.setAttribute("aria-pressed", String(key === currentKey));
+        if (key === todayKey) button.setAttribute("aria-current", "date");
+        button.textContent = date.getDate();
+        cell.append(button);
+        if (key === currentKey) cell.classList.add("selected-date");
+        for (const event of items) {
+            const chip = create("button", `${event.time}${event.end ? "–" + event.end : ""} ${event.subject}`, "calendar-chip");
+            chip.type = "button";
+            chip.dataset.kind = event.type === "Exam" ? "exam" : /^(TP|TD)$/i.test(event.session) ? "practical" : "class";
+            chip.title = chip.textContent;
+            chip.addEventListener("click", () => openEvent(event));
+            cell.append(chip);
+        }
+        cell.addEventListener("click", e => {
+            if (e.target.closest(".calendar-chip")) return;
+            selected = date;
+            updateCalendar(true);
+        });
+        if (key === currentKey) focusTarget = button;
+        grid.append(cell);
+    }
+    const title = view === "day" ? fullDate.format(selected)
+        : view === "month" ? monthTitle.format(selected)
+        : `${shortDate.format(weekStart)} – ${shortDate.format(addDays(weekStart, 6))}, ${weekStart.getFullYear()}`;
+    element("monthYear").textContent = title;
+    element("selectedDate").textContent = fullDate.format(selected);
+
+    const entries = eventsOn(currentKey).map(event => {
+        const card = create("article", null, "day-event");
+        const details = create("div", event.subject);
+        details.append(create("small", [event.time, event.end, event.session || event.type, event.room].filter(Boolean).join(" · ")));
+        const edit = create("button", "Details", "button button-outline");
+        edit.type = "button";
+        edit.addEventListener("click", () => openEvent(event));
+        card.append(details, edit);
+        return card;
+    });
+    element("dayEvents").replaceChildren(...(entries.length ? entries : [create("p", "No classes or exams scheduled.", "muted")]));
+    showUpcoming();
+    if (focusDay) focusTarget?.focus();
+}
+
+function stepPeriod(delta) {
+    if (view === "month") {
+        const end = new Date(selected.getFullYear(), selected.getMonth() + delta + 1, 0).getDate();
+        selected = new Date(selected.getFullYear(), selected.getMonth() + delta, Math.min(selected.getDate(), end), 12);
+    } else {
+        selected = addDays(selected, delta * (view === "week" ? 7 : 1));
+    }
+    updateCalendar();
+}
+
+element("prevMonth").addEventListener("click", () => stepPeriod(-1));
+element("nextMonth").addEventListener("click", () => stepPeriod(1));
+element("today").addEventListener("click", () => {
+    selected = new Date();
+    updateCalendar();
+});
+for (const button of viewButtons) {
+    button.addEventListener("click", () => {
+        view = button.dataset.view;
+        for (const option of viewButtons) option.setAttribute("aria-pressed", String(option === button));
+        updateCalendar();
+    });
+}
+element("scheduleForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const subject = element("subject").value.trim();
+    if (!subject) {
+        element("subject").focus();
+        return;
+    }
+    const item = {date: dateKey(selected), subject, room: element("room").value.trim(),
+        type: element("eventType").value, time: element("eventTime").value};
+    element("addEvent").disabled = true;
+    try {
+        await persist({action:"personal", events:[item]});
+        element("scheduleForm").reset();
+        element("scheduleStatus").textContent = "Event added.";
+    } catch (error) {
+        element("scheduleStatus").textContent = error.message;
+    } finally {
+        element("addEvent").disabled = false;
+    }
+});
+
+const legacy = {events: list(readJSON("events", [])), transactions: list(readJSON("transactions", [])), balance: readJSON("balance", null)};
+const legacyPanel = element("legacyPanel");
+if (!readJSON("epihub.legacyImported", false) && (legacy.events.length || legacy.transactions.length || Number.isFinite(legacy.balance))) {
+    legacyPanel.hidden = false;
+    element("importLegacy").addEventListener("click", async () => {
+        const button = element("importLegacy");
+        if (readJSON("epihub.legacyImported", false)) {
+            legacyPanel.hidden = true;
+            return;
+        }
+        button.disabled = true;
+        try {
+            await importWallet(legacy);
+            if (legacy.events.length) await persist({action:"migrate", events:legacy.events});
+            localStorage.setItem("epihub.legacyImported", "true");
+            legacyPanel.hidden = true;
+            updateCalendar();
+            await loadHistory();
+        } catch (error) {
+            element("legacyStatus").textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+}
+
+const resourceSearch = element("searchDocument");
+const resourceFilter = element("filterDocument");
+resourceSearch.value = new URLSearchParams(location.search).get("resource_q") || "";
+function updateResources() {
+    const query = resourceSearch.value.trim().toLowerCase();
+    const kind = resourceFilter.value;
+    let visible = 0;
+    for (const resource of document.querySelectorAll("[data-resource]")) {
+        resource.hidden = !resource.dataset.keywords.toLowerCase().includes(query) || (kind && resource.dataset.kind !== kind);
+        if (!resource.hidden) visible++;
+    }
+    element("libraryEmpty").hidden = visible !== 0;
+}
+resourceSearch.addEventListener("input", updateResources);
+resourceFilter.addEventListener("change", updateResources);
+
+for (const preview of document.querySelectorAll("[data-preview]")) {
+    preview.addEventListener("click", async event => {
+        const tab = window.open("about:blank", "_blank");
+        if (!tab) return;
+        event.preventDefault();
+        tab.opener = null;
+        tab.document.body.textContent = "Loading PDF…";
+        const feedback = element("libraryStatus");
+        try {
+            const response = await fetch(preview.href);
+            if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") throw new Error("PDF unavailable");
+            const documentUrl = URL.createObjectURL(await response.blob());
+            tab.location.replace(documentUrl);
+            window.setTimeout(() => URL.revokeObjectURL(documentUrl), 120_000);
+        } catch {
+            tab.close();
+            feedback.hidden = false;
+            feedback.textContent = "The PDF could not be opened. Try downloading it instead.";
+        }
+    });
+}
+updateCalendar();
+initializeWallet();
+updateResources();

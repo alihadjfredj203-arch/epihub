@@ -1,0 +1,135 @@
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    first_name TEXT NOT NULL CHECK (length(trim(first_name)) BETWEEN 1 AND 80),
+    last_name TEXT NOT NULL CHECK (length(trim(last_name)) BETWEEN 1 AND 80),
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(email) BETWEEN 3 AND 254),
+    phone_number TEXT CHECK (phone_number IS NULL OR length(phone_number) BETWEEN 7 AND 25),
+    password_hash TEXT NOT NULL CHECK (password_hash LIKE '$argon2id$%'),
+    role TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('SUPER_ADMIN', 'ADMIN', 'USER')),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_login TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY NOT NULL,
+    csrf_token TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS login_limits (
+    bucket TEXT PRIMARY KEY NOT NULL,
+    attempts INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS login_limits_expiry ON login_limits(expires_at);
+
+CREATE TABLE IF NOT EXISTS listings (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+    description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 1500),
+    category TEXT NOT NULL,
+    condition TEXT NOT NULL,
+    image BLOB,
+    exchanged INTEGER NOT NULL DEFAULT 0 CHECK (exchanged IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS listings_owner ON listings(owner_id, exchanged);
+
+CREATE TABLE IF NOT EXISTS proposals (
+    id INTEGER PRIMARY KEY,
+    listing_id INTEGER NOT NULL REFERENCES listings(id),
+    offer_id INTEGER NOT NULL REFERENCES listings(id),
+    sender_id INTEGER NOT NULL REFERENCES users(id),
+    recipient_id INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'CLOSED')),
+    sender_contact TEXT,
+    recipient_contact TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (listing_id <> offer_id AND sender_id <> recipient_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS proposal_pending ON proposals(listing_id, offer_id) WHERE status = 'PENDING';
+CREATE INDEX IF NOT EXISTS proposals_sender ON proposals(sender_id);
+CREATE INDEX IF NOT EXISTS proposals_recipient ON proposals(recipient_id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    category TEXT NOT NULL CHECK (category IN ('EXCHANGE', 'ACADEMIC', 'CAMPUS')),
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS academic_resources (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('Course', 'Tutorial', 'Exam', 'Correction')),
+    content BLOB NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS academic_resources_owner ON academic_resources(owner_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS timetable_imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('Class','Exam')),
+    UNIQUE(user_id,id)
+);
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    batch INTEGER,
+    series TEXT,
+    day TEXT NOT NULL,
+    start TEXT NOT NULL,
+    finish TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('Class','Exam')),
+    details TEXT NOT NULL,
+    FOREIGN KEY(user_id,batch) REFERENCES timetable_imports(user_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS calendar_owner ON calendar_events(user_id, day, start);
+CREATE TABLE IF NOT EXISTS calendar_migrations (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    PRIMARY KEY(user_id, fingerprint)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS imported_slot ON calendar_events(user_id, day, start, lower(subject), kind)
+    WHERE batch IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    description TEXT NOT NULL CHECK(length(description) > 0),
+    amount_millimes INTEGER NOT NULL CHECK(amount_millimes <> 0),
+    recorded_on TEXT,
+    request_id TEXT,
+    UNIQUE(user_id, request_id)
+);
+
+CREATE INDEX IF NOT EXISTS wallet_history ON wallet_transactions(user_id, recorded_on DESC, id DESC);
+
+-- Older browser wallets could start with a balance before their first transaction.
+CREATE TABLE IF NOT EXISTS wallet_imports (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    opening_millimes INTEGER NOT NULL,
+    PRIMARY KEY(user_id, fingerprint)
+);

@@ -1,0 +1,22 @@
+/* Exchange layouts use the shared EPIHUB tokens and controls. */
+.market-search{align-items:flex-end;margin-bottom:1.1rem}
+.market-search label{width:min(410px,100%)}
+.listing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.listing-card{padding:0;overflow:hidden}
+.listing-image{display:grid;place-items:center;aspect-ratio:16/9;background:var(--tint);color:var(--accent)}
+.listing-image img{width:100%;height:100%;object-fit:cover}
+.listing-image svg{width:34px;height:34px}
+.listing-content{padding:1rem;display:grid;gap:.55rem;overflow-wrap:anywhere}
+.listing-content h2,.proposal-list h2{font-size:1.2rem}
+.listing-content p{color:var(--muted);white-space:pre-wrap}
+.item-meta{font-size:.75rem;font-weight:650}
+.proposal-details{border-top:1px solid var(--line);padding-top:.5rem}
+.proposal-details summary{cursor:pointer;color:var(--accent);font-weight:650}
+.proposal-details form,.proposal-action,.proposal-share{margin-top:.75rem}
+.proposal-list{display:grid;gap:.8rem}
+.proposal-action,.publish-form{max-width:690px}
+.pill-accepted{color:var(--green);background:var(--soft)}
+.pill-rejected,.pill-closed{color:var(--muted);background:var(--soft)}
+.pagination{margin-top:1rem}
+@media(max-width:1100px){.listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.listing-grid{grid-template-columns:1fr}}

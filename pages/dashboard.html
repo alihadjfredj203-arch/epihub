@@ -1,0 +1,169 @@
+{% extends "app_shell.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="dashboard" data-dashboard data-account="{{ g.user.id }}">
+    <section class="dashboard-hero">
+        <div class="dashboard-hero-content">
+            <p class="eyebrow">EPI Educational Group · Student dashboard</p>
+            <h1>Welcome back, {{ g.user.first_name }} {{ g.user.last_name }}!</h1>
+            <p>Your campus. One hub.</p>
+            <a class="button button-light" href="#schedule">View my schedule {{ icon('arrow') }}</a>
+        </div>
+        <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni · CC BY-SA 3.0</a>
+    </section>
+    <div class="service-grid dashboard-services">
+        <a class="service-card" href="#wallet"><span class="tile-icon">{{ icon('wallet') }}</span><h2>Campus wallet</h2><p id="walletPreview">View your balance and activity</p></a>
+        <a class="service-card" href="#schedule"><span class="tile-icon">{{ icon('calendar') }}</span><h2>Schedule</h2><p id="schedulePreview">Plan your week</p></a>
+        <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>Academic library</h2><p>{{ resources | length }} saved {{ 'resource' if resources | length == 1 else 'resources' }}</p></a>
+        <a class="service-card" href="{{ url_for('marketplace') }}"><span class="tile-icon">{{ icon('exchange') }}</span><h2>Marketplace</h2><p>{{ exchange_count }} pending {{ 'proposal' if exchange_count == 1 else 'proposals' }} received</p></a>
+    </div>
+    <div class="dashboard-grid">
+        <section class="panel">
+            <div class="section-head"><h2>Upcoming classes and exams</h2><a href="#schedule" class="text-link">Schedule {{ icon('arrow') }}</a></div>
+            <ul class="activity-list" id="upcoming"><li>No upcoming events.</li></ul>
+        </section>
+        <section class="panel">
+            <div class="section-head"><h2>Recent notifications</h2><a href="{{ url_for('notifications.index') }}" class="text-link">View all {{ icon('arrow') }}</a></div>
+            <ul class="activity-list">
+                {% for item in recent %}
+                <li>{% if not item.read_at %}<span class="status-dot" aria-label="Unread"></span>{% endif %}<span>{{ item.message }}<small>{{ item.category | title }} · {{ item.created_at }} UTC</small></span></li>
+                {% else %}<li>No notifications yet.</li>{% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <section class="workspace-section" id="schedule">
+        <div class="section-head"><div><p class="eyebrow">Personal schedule</p><h2>Weekly schedule and calendar</h2></div>
+            <div class="actions">
+            <button type="button" id="openTimetable">{{ icon('calendar') }} Import timetable</button>
+            <div class="segmented" aria-label="Calendar view">
+                <button type="button" data-view="day" aria-pressed="false">Day</button>
+                <button type="button" data-view="week" aria-pressed="true">Week</button>
+                <button type="button" data-view="month" aria-pressed="false">Month</button>
+            </div>
+            </div>
+        </div>
+        <p id="importNotice" role="status" hidden class="notice"></p>
+        {% include "timetable.html" %}
+        <div class="panel">
+            <div class="calendar-toolbar">
+                <div class="actions">
+                    <button type="button" class="button button-outline" id="prevMonth" aria-label="Previous period">‹</button>
+                    <button type="button" class="button button-outline" id="today">Today</button>
+                    <button type="button" class="button button-outline" id="nextMonth" aria-label="Next period">›</button>
+                </div>
+                <h3 id="monthYear" aria-live="polite"></h3>
+            </div>
+            <div id="calendarDays" class="calendar-days" aria-label="Calendar dates"></div>
+            <div class="schedule-details">
+                <div><h3 id="selectedDate">Selected day</h3><div id="dayEvents" class="day-events"></div></div>
+                <form id="scheduleForm" class="module-form">
+                    <h3>Add a class or exam</h3>
+                    <div class="field-grid">
+                        <label>Subject<input id="subject" maxlength="100" required></label>
+                        <label>Type<select id="eventType"><option>Class</option><option>Exam</option></select></label>
+                        <label>Time<input type="time" id="eventTime" required></label>
+                        <label>Room<input id="room" maxlength="80"></label>
+                    </div>
+                    <p id="scheduleStatus" role="status"></p>
+                    <button id="addEvent" type="submit">Add event</button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <section class="workspace-section" id="wallet">
+        <div class="section-head"><div><p class="eyebrow">Personal spending tracker</p><h2>Campus wallet</h2></div></div>
+        <div class="wallet-grid">
+            <article class="panel balance-panel"><span class="tile-icon">{{ icon('wallet') }}</span><p>Tracked balance</p><strong id="balance">—</strong><p>All transactions</p></article>
+            <article class="panel"><h3>Spending summary</h3>
+                <div class="chart-line"><label for="spendingMeter">Expenses <strong id="expenses">—</strong></label><meter id="spendingMeter" min="0" max="1" value="0"></meter></div>
+                <div class="chart-line"><label for="rechargeMeter">Recharges <strong id="recharges">—</strong></label><meter id="rechargeMeter" min="0" max="1" value="0"></meter></div>
+                <p class="muted"><span id="transactionCount">0</span> recorded transactions</p>
+            </article>
+            <form id="walletForm" class="panel module-form" method="post" action="{{ url_for('wallet.record') }}" data-import="{{ url_for('wallet.import_browser') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <h3>Record a transaction</h3>
+                <label>Description<input type="text" id="description" maxlength="100" required></label>
+                <div class="field-grid"><label>Amount (TND)<input type="number" id="amount" min="0.001" max="1000000" step="0.001" required></label>
+                <label>Type<select id="type"><option value="expense">Expense</option><option value="income">Recharge</option></select></label></div>
+                <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
+            </form>
+        </div>
+        <article class="panel wallet-history">
+            <div class="section-head"><h3>Transaction history</h3></div>
+            <div class="history-filters">
+                <label>Period
+                    <select id="historyPeriod">
+                        <option value="all">All transactions</option>
+                        <option value="today">Today</option>
+                        <option value="week">Last 7 days</option>
+                        <option value="month">This month</option>
+                        <option value="previous">Last month</option>
+                        <option value="custom">Custom date range</option>
+                    </select>
+                </label>
+                <div id="historyDates" hidden>
+                    <label>From<input id="historyFrom" type="date" required></label>
+                    <label>To<input id="historyTo" type="date" required></label>
+                </div>
+                <button class="button-outline" type="button" id="resetHistory">Reset filters</button>
+            </div>
+            <div class="account-table"><table aria-label="Transaction history"><thead><tr><th scope="col">Description</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Amount</th></tr></thead><tbody id="transactionList"></tbody></table></div>
+            <div class="history-footer">
+                <p class="muted" id="historyStatus" role="status">Loading transactions…</p>
+                <nav id="historyPages" aria-label="Transaction pages" hidden></nav>
+            </div>
+        </article>
+    </section>
+
+    <section class="workspace-section" id="library">
+        <div class="section-head"><div><p class="eyebrow">Course materials</p><h2>Academic library</h2></div></div>
+        {% set resource_message = {'added': 'PDF added to your library.', 'deleted': 'PDF removed from your library.'}.get(request.args.get('resource')) %}
+        {% if resource_message %}<p class="notice" role="status">{{ resource_message }}</p>{% endif %}
+        <div class="dashboard-grid library-grid">
+            <div class="panel">
+                <div class="section-head"><h3>Recent resources</h3></div>
+                <div class="field-grid library-filters">
+                    <label>Search resources<input type="search" id="searchDocument" placeholder="Title or subject"></label>
+                    <label>Category<select id="filterDocument"><option value="">All categories</option>{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
+                </div>
+                <ul class="resource-list" id="documentList">
+                    {% for resource in resources %}
+                    <li class="resource-card" data-resource data-kind="{{ resource.kind }}" data-keywords="{{ resource.title }} {{ resource.subject }}">
+                        <span class="file-badge">PDF</span>
+                        <div><strong>{{ resource.title }}</strong><small>{{ resource.subject }} · {{ resource.kind }}</small></div>
+                        <div class="actions">
+                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" data-preview class="button button-outline" aria-label="Preview {{ resource.title }}">View</a>
+                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" class="button button-outline" aria-label="Download {{ resource.title }}">Download</a>
+                            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="Remove this PDF from your library?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-plain" aria-label="Remove {{ resource.title }}">Remove</button></form>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <p class="empty-state" id="libraryEmpty" {% if resources %}hidden{% endif %}>{% if resources %}No matching documents.{% else %}No PDFs saved yet.{% endif %}</p>
+                <p role="status" id="libraryStatus" hidden></p>
+            </div>
+            <form class="panel module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
+                <h3>Add a PDF</h3><p class="muted">Your uploaded PDFs are private to your account.</p>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Title<input name="title" id="documentTitle" maxlength="100" required></label>
+                <label>Subject<input name="subject" id="documentSubject" maxlength="80" required></label>
+                <label>Category<select name="kind" id="documentType">{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
+                <label>PDF file<input type="file" name="file" id="documentFile" accept=".pdf,application/pdf" required><small>Up to 8 MB.</small></label>
+                <button id="uploadDocument" type="submit">Add to library</button>
+            </form>
+        </div>
+    </section>
+    <section class="panel legacy-panel" id="legacyPanel" hidden>
+        <h2>Recover earlier browser data</h2>
+        <p>This browser has wallet or calendar records from before EPIHUB accounts had separate storage. Import them only if they belong to you.</p>
+        <p id="legacyStatus" role="status"></p>
+        <button type="button" id="importLegacy">Import my earlier records</button>
+    </section>
+    <noscript><p class="notice">Enable JavaScript to use the personal wallet and schedule.</p></noscript>
+</div>
+<script src="{{ url_for('js', filename='script.js') }}" defer></script>
+<script src="{{ url_for('js', filename='timetable.js') }}" defer></script>
+{% endblock %}
