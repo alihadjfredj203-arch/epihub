@@ -32,6 +32,7 @@
             </label>
             <small>Week 1 starts on the Monday of the semester’s first week. Tunisian public holidays and university breaks are skipped without shifting alternating weeks. Check each start week below.</small>
         </div>
+        <small>Exams remove all classes on the same date. Class imports skip exam days.</small>
         <p id="previewCount" role="status"></p>
         <div id="previewRows"></div>
         <div class="review-actions">
@@ -45,6 +46,7 @@
     <form class="module-form" id="editEvent">
         <div class="section-head"><h2 id="eventTitle">Event details</h2><button type="button" class="button-outline" id="closeEvent">Cancel</button></div>
         <div id="eventFields" class="event-fields"></div>
+        <small>Moving an exam removes all classes on its new date. Deleted classes are not restored automatically.</small>
         <label id="editScope">Apply changes to
             <select><option value="one">This event</option><option value="series">Entire recurring series</option></select>
         </label>

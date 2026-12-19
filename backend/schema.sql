@@ -157,6 +157,23 @@ CREATE TABLE IF NOT EXISTS calendar_events (
     FOREIGN KEY(user_id,batch) REFERENCES timetable_imports(user_id,id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS calendar_owner ON calendar_events(user_id, day, start);
+CREATE INDEX IF NOT EXISTS exam_days ON calendar_events(user_id, day) WHERE kind='Exam';
+
+-- Apply the same whole-day rule to existing calendars and future exam writes.
+DELETE FROM calendar_events AS c WHERE c.kind='Class' AND EXISTS (
+    SELECT 1 FROM calendar_events AS e
+    WHERE e.user_id=c.user_id AND e.day=c.day AND e.kind='Exam'
+);
+CREATE TRIGGER IF NOT EXISTS clear_classes_on_exam_insert
+AFTER INSERT ON calendar_events WHEN NEW.kind='Exam'
+BEGIN
+    DELETE FROM calendar_events WHERE user_id=NEW.user_id AND day=NEW.day AND kind='Class';
+END;
+CREATE TRIGGER IF NOT EXISTS clear_classes_on_exam_move
+AFTER UPDATE OF day ON calendar_events WHEN NEW.kind='Exam'
+BEGIN
+    DELETE FROM calendar_events WHERE user_id=NEW.user_id AND day=NEW.day AND kind='Class';
+END;
 CREATE TABLE IF NOT EXISTS calendar_migrations (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     fingerprint TEXT NOT NULL,

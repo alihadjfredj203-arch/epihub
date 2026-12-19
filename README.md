@@ -53,6 +53,8 @@ For classes, enter semester dates, choose your subgroup, and check the starting 
 
 ### Tunisian teaching calendar
 
+An exam reserves the entire date for that student. Adding, moving or importing an exam permanently removes that day's classes, including manual entries. Other dates in a series stay intact. Class imports skip exam dates. Moving or deleting an exam later does not restore removed classes. Back up the database before upgrading because initialization also removes existing same-day class conflicts.
+
 Class imports skip public holidays and university breaks after calculating weekly or alternating dates. The import summary counts skipped sessions. Existing classes on closed dates stay in SQLite but disappear from all calendar views and upcoming events. Exams remain visible. Weekends and summer dates follow the selected timetable and semester limits unless a confirmed closure applies.
 
 - Fixed holidays recur annually under [presidential decree 2021-223](https://jort.tn/view/journal-officiel/ar/2021/113/decret-presidentiel-2021-223/).

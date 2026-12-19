@@ -273,7 +273,7 @@ review.onsubmit = async event => {
             ? "Import successful. " + result.count + (kind === "Exam" ? " exams" : " classes") + " added (" + result.slots + " calendar entries)."
             : result.skipped ? "No new classes to add." : "These events are already in your calendar.";
         const skipped = result.skipped
-            ? " Skipped " + result.skipped + (result.skipped === 1 ? " session" : " sessions") + " during holidays or university breaks."
+            ? " Skipped " + result.skipped + (result.skipped === 1 ? " session" : " sessions") + " on exam days, holidays or university breaks."
             : "";
         statusText("importNotice", summary + skipped);
         element("importNotice").scrollIntoView({block:"center"});

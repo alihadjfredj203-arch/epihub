@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 from backend import create_app
-from backend.db import db
+from backend.db import db, init_db
 
 PASSWORD = "This is a test passphrase"
 MARKET = "/pages/marketplace.html"
@@ -52,6 +52,59 @@ class ModuleTests(unittest.TestCase):
                                    image=(picture, "item.png")).status_code, 303)
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
+
+    def test_exam_day_priority_in_both_import_orders(self):
+        client = self.student("exams")
+        url = "/schedule/events"
+        entry = dict(subject="Lab", group="A", weekday=0, time="08:00", end="09:00", interval=1)
+        batch = dict(action="import", kind="Class", label="Term", group="A",
+                     first="2027-01-04", last="2027-01-18", events=[entry])
+
+        def save(**changes):
+            return self.post(client, url, payload=json.dumps({**batch, **changes}))
+
+        self.assertEqual(save().json["slots"], 3)
+        exam = dict(entry, date="2027-01-11", time="15:00", end="16:00", subject="Final")
+        self.assertEqual(save(kind="Exam", events=[exam, dict(exam, end="12:00")]).status_code, 400)
+        self.assertEqual(len(client.get(url).json["events"]), 3)
+        self.assertEqual(save(kind="Exam", events=[exam, dict(exam, subject="Oral")]).json["slots"], 2)
+        self.assertEqual(save(events=[dict(entry, subject="Lecture")]).json,
+                         {"count": 1, "slots": 2, "skipped": 1})
+        events = client.get(url).json["events"]
+        self.assertEqual([e["type"] for e in events], ["Class"]*2 + ["Exam"]*2 + ["Class"]*2)
+        for e in events[2:4]:
+            self.post(client, url, payload=json.dumps(dict(action="delete", id=e["id"])))
+        self.assertEqual(len(client.get(url).json["events"]), 4)
+
+    def test_exam_moves_manual_classes_legacy_and_upgrade(self):
+        client, other = self.student("first"), self.student("second")
+        url = "/schedule/events"
+        lesson = dict(subject="Lab", type="Class", date="2027-01-04", time="08:00")
+        exam = dict(subject="Final", type="Exam", date="2027-01-05", time="17:00")
+
+        def save(user, *items, action="personal", **changes):
+            return self.post(user, url, payload=json.dumps(dict(action=action, events=items, **changes)))
+
+        self.assertEqual(save(other, lesson).json["count"], 1)
+        self.assertEqual(save(client, lesson, dict(lesson, date=exam["date"]), exam,
+                              action="migrate").json["count"], 2)
+        self.assertEqual(save(client, dict(lesson, time="11:00")).status_code, 200)
+        event = client.get(url).json["events"][-1]
+        self.assertEqual(save(client, action="edit", id=event["id"],
+                              event=dict(exam, date=lesson["date"])).status_code, 200)
+        self.assertEqual(save(client, lesson).status_code, 400)
+        self.assertEqual([e["type"] for e in client.get(url).json["events"]], ["Exam"])
+        with self.app.app_context():
+            with db() as conn:
+                # Simulate an older database containing a same-day conflict.
+                conn.execute("""INSERT INTO calendar_events(user_id,day,start,finish,subject,kind,details)
+                                SELECT user_id,day,'10:00','','Old','Class','{}'
+                                FROM calendar_events WHERE kind='Exam'""")
+            init_db()
+            init_db()
+            self.assertEqual(db().execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0], 2)
+        self.assertEqual(other.get(url).json["events"][0]["type"], "Class")
+        self.assertEqual(client.get(url).json["events"][0]["type"], "Exam")
 
     def test_breaks_preserve_rotation_and_all_holiday_replacement(self):
         client = self.student("holiday")

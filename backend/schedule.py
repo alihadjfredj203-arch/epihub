@@ -116,6 +116,12 @@ def occurrences(item, kind, form):
     return dates, interval
 
 
+def exam_days(connection, owner):
+    return {row["day"] for row in connection.execute(
+        "SELECT DISTINCT day FROM calendar_events WHERE user_id=? AND kind='Exam'", (owner,)
+    )}
+
+
 def bulk(connection, owner, form):
     kind = form.get("kind")
     check(kind in ("Class", "Exam"))
@@ -132,6 +138,7 @@ def bulk(connection, owner, form):
             abort(404)
     batch = connection.execute("INSERT INTO timetable_imports(user_id,label,kind) VALUES (?,?,?)",
                                (owner, clean(form.get("label"), True), kind)).lastrowid
+    blocked = exam_days(connection, owner) if kind == "Class" else set()
     count = slots = skipped = 0
     for item in items:
         subject, start, finish, details = event_fields(item, kind)
@@ -143,7 +150,7 @@ def bulk(connection, owner, form):
         dates, interval = occurrences(item, kind, form)
         if kind == "Class":
             # Filter after expansion so alternating groups stay on their original weeks.
-            teaching_dates = [d for d in dates if not closure(d)]
+            teaching_dates = [d for d in dates if d.isoformat() not in blocked and not closure(d)]
             skipped += len(dates) - len(teaching_dates)
             dates = teaching_dates
         details["interval"] = interval
@@ -161,8 +168,9 @@ def bulk(connection, owner, form):
     return {"count": count, "slots": slots, "skipped": skipped}
 
 
-def check_class_date(kind, when):
+def check_class_date(kind, when, blocked):
     if kind == "Class":
+        check(when.isoformat() not in blocked, "You have an exam that day. Choose another date for this class.")
         reason = closure(when)
         check(not reason, f"No classes on {when} ({reason}). Choose a teaching day.")
 
@@ -177,15 +185,18 @@ def personal(connection, owner, form):
             return {"count": 0}
     else:
         check(len(items) == 1)
+    blocked = exam_days(connection, owner)
+    # Legacy files can list a class before its same-day exam.
+    blocked.update(item.get("date") for item in items if isinstance(item, dict) and item.get("type") == "Exam")
     count = 0
     for item in items:
         check(isinstance(item, dict))
         kind = item.get("type")
         subject, start, finish, details = event_fields(item, kind)
         when = day(item.get("date"))
-        if form["action"] == "migrate" and kind == "Class" and closure(when):
+        if form["action"] == "migrate" and kind == "Class" and (when.isoformat() in blocked or closure(when)):
             continue
-        check_class_date(kind, when)
+        check_class_date(kind, when, blocked)
         connection.execute(
             """INSERT INTO calendar_events(user_id,day,start,finish,subject,kind,details)
                VALUES (?,?,?,?,?,?,?)""",
@@ -212,7 +223,8 @@ def change(connection, owner, form):
             check(finish)
             details["interval"] = json.loads(row["details"])["interval"]
         target = day(item.get("date"))
-        check_class_date(row["kind"], target)
+        blocked = exam_days(connection, owner) if row["kind"] == "Class" else set()
+        check_class_date(row["kind"], target, blocked)
         shift = (target - day(row["day"])).days
         # Move later occurrences first when shifting forward to avoid temporary collisions.
         rows = connection.execute("SELECT id,day FROM calendar_events WHERE user_id=? AND (id=? OR series=?) ORDER BY day",
@@ -221,6 +233,10 @@ def change(connection, owner, form):
             rows.reverse()
         for occurrence in rows:
             new_day = day(occurrence["day"]) + timedelta(days=shift)
+            if new_day.isoformat() in blocked:
+                connection.execute("DELETE FROM calendar_events WHERE user_id=? AND id=?",
+                                   (owner, occurrence["id"]))
+                continue
             connection.execute(
                 "UPDATE calendar_events SET day=?,start=?,finish=?,subject=?,details=? WHERE user_id=? AND id=?",
                 (day(new_day.isoformat()).isoformat(), start, finish, subject, json.dumps(details), owner, occurrence["id"]),
