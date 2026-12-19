@@ -1,13 +1,24 @@
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+from backend.holidays import closure
 from backend.schedule import analysis_python
 from backend.timetables import course, text_cards
 
 
 class TimetableTests(unittest.TestCase):
+    def test_tunisian_university_break_boundaries_and_holidays(self):
+        for value in ("2026-01-04", "2026-03-29", "2026-05-27", "2026-05-28", "2026-06-16",
+                      "2026-08-25", "2026-10-15", "2026-12-13", "2026-12-27", "2027-01-01",
+                      "2027-03-20", "2027-03-31", "2027-04-04", "2027-04-09", "2027-05-01"):
+            self.assertTrue(closure(date.fromisoformat(value)), value)
+        for value in ("2026-01-05", "2026-03-30", "2026-12-12", "2026-12-28",
+                      "2027-03-19", "2027-04-05", "2027-04-10"):
+            self.assertIsNone(closure(date.fromisoformat(value)), value)
+
     def test_stacked_cards_with_inline_frequency(self):
         cards = text_cards(
             "Circuits [TP - A1]\r\nTeacher A | Par Quinzaine\r\nLab 1 - Étage 3\r\n"

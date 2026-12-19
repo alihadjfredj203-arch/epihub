@@ -12,6 +12,7 @@ from uuid import uuid4
 from flask import Blueprint, abort, current_app, g, request
 
 from .db import db, write_transaction
+from .holidays import closure
 from .security import login_required, require_current_user
 
 bp = Blueprint("schedule", __name__, url_prefix="/schedule")
@@ -131,7 +132,7 @@ def bulk(connection, owner, form):
             abort(404)
     batch = connection.execute("INSERT INTO timetable_imports(user_id,label,kind) VALUES (?,?,?)",
                                (owner, clean(form.get("label"), True), kind)).lastrowid
-    count = slots = 0
+    count = slots = skipped = 0
     for item in items:
         subject, start, finish, details = event_fields(item, kind)
         check(finish and details["group"] == group, "Check the selected group and end times.")
@@ -140,6 +141,11 @@ def bulk(connection, owner, form):
         if groups:
             details["subgroup"] = subgroup
         dates, interval = occurrences(item, kind, form)
+        if kind == "Class":
+            # Filter after expansion so alternating groups stay on their original weeks.
+            teaching_dates = [d for d in dates if not closure(d)]
+            skipped += len(dates) - len(teaching_dates)
+            dates = teaching_dates
         details["interval"] = interval
         series = uuid4().hex if interval else None
         inserted = connection.executemany(
@@ -149,10 +155,16 @@ def bulk(connection, owner, form):
         ).rowcount
         count += int(inserted > 0)
         slots += inserted
-    check(not replace or slots, "All events already exist. The prior timetable was kept.")
+    check(not replace or slots, "No new teaching dates or exams. The prior timetable was kept.")
     if not slots:
         connection.execute("DELETE FROM timetable_imports WHERE id=? AND user_id=?", (batch, owner))
-    return {"count": count, "slots": slots}
+    return {"count": count, "slots": slots, "skipped": skipped}
+
+
+def check_class_date(kind, when):
+    if kind == "Class":
+        reason = closure(when)
+        check(not reason, f"No classes on {when} ({reason}). Choose a teaching day.")
 
 
 def personal(connection, owner, form):
@@ -165,16 +177,22 @@ def personal(connection, owner, form):
             return {"count": 0}
     else:
         check(len(items) == 1)
+    count = 0
     for item in items:
         check(isinstance(item, dict))
         kind = item.get("type")
         subject, start, finish, details = event_fields(item, kind)
+        when = day(item.get("date"))
+        if form["action"] == "migrate" and kind == "Class" and closure(when):
+            continue
+        check_class_date(kind, when)
         connection.execute(
             """INSERT INTO calendar_events(user_id,day,start,finish,subject,kind,details)
                VALUES (?,?,?,?,?,?,?)""",
-            (owner, day(item.get("date")).isoformat(), start, finish, subject, kind, json.dumps(details)),
+            (owner, when.isoformat(), start, finish, subject, kind, json.dumps(details)),
         )
-    return {"count": len(items)}
+        count += 1
+    return {"count": count}
 
 
 def change(connection, owner, form):
@@ -193,7 +211,9 @@ def change(connection, owner, form):
         if row["batch"]:
             check(finish)
             details["interval"] = json.loads(row["details"])["interval"]
-        shift = (day(item.get("date")) - day(row["day"])).days
+        target = day(item.get("date"))
+        check_class_date(row["kind"], target)
+        shift = (target - day(row["day"])).days
         # Move later occurrences first when shifting forward to avoid temporary collisions.
         rows = connection.execute("SELECT id,day FROM calendar_events WHERE user_id=? AND (id=? OR series=?) ORDER BY day",
                                   (owner, event_id, series)).fetchall()
@@ -219,6 +239,9 @@ def events():
         )
         result = []
         for row in rows:
+            # Preserve existing records, including series moved across a closure.
+            if row["type"] == "Class" and closure(date.fromisoformat(row["date"])):
+                continue
             item = dict(row)
             item.update(json.loads(item.pop("details")))
             result.append(item)

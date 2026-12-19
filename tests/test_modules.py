@@ -53,6 +53,47 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
 
+    def test_breaks_preserve_rotation_and_all_holiday_replacement(self):
+        client = self.student("holiday")
+        url = "/schedule/events"
+        entry = dict(subject="Lab", group="A", weekday=4, time="09:00", end="10:00",
+                     interval=2, phase=1)
+        batch = dict(action="import", kind="Class", group="A", label="Winter",
+                     first="2026-12-07", last="2027-01-22", events=[entry])
+
+        def save(**changes):
+            return self.post(client, url, payload=json.dumps({**batch, **changes}))
+
+        self.assertEqual(save().json, {"count": 1, "slots": 3, "skipped": 1})
+        before = client.get(url).json
+        self.assertEqual([e["date"] for e in before["events"]],
+                         ["2026-12-11", "2027-01-08", "2027-01-22"])
+        week = dict(first="2026-12-28", last="2027-01-03")
+        self.assertEqual(save(**week).json, {"count": 0, "slots": 0, "skipped": 1})
+        self.assertEqual(save(**week, replace=before["batches"][0]["id"]).status_code, 400)
+        self.assertEqual(client.get(url).json, before)
+        self.assertEqual(save(kind="Exam", events=[dict(entry, date="2027-01-01")]).json["slots"], 1)
+        self.assertEqual(len(client.get(url).json["events"]), 4)
+
+    def test_closures_in_existing_personal_and_migrated_schedules(self):
+        client = self.student("winter")
+        url = "/schedule/events"
+        item = dict(subject="Lab", time="09:00", date="2026-12-27", type="Class")
+
+        def save(**data):
+            return self.post(client, url, payload=json.dumps(data))
+
+        self.assertEqual(save(action="personal", events=[item]).status_code, 400)
+        self.assertEqual(save(action="migrate", events=[item, dict(item, type="Exam"),
+                              dict(item, date="2026-12-28")]).json["count"], 2)
+        event = client.get(url).json["events"][1]
+        self.assertEqual(save(action="edit", id=event["id"], event=item).status_code, 400)
+        with self.app.app_context(), db() as connection:
+            connection.execute("UPDATE calendar_events SET day=? WHERE id=?", (item["date"], event["id"]))
+        self.assertEqual([e["type"] for e in client.get(url).json["events"]], ["Exam"])
+        with self.app.app_context():
+            self.assertEqual(db().execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0], 2)
+
     def test_timetable_recurrence_ownership_and_atomic_replacement(self):
         alice = self.student("alice")
         bob = self.student("bob")

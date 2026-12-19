@@ -51,6 +51,16 @@ For classes, enter semester dates, choose your subgroup, and check the starting 
 
 **Save as** lets you replace one previous import of the same type. Replacement includes any individual edits to that batch. Personal events and other batches are separate. **Details** opens the event editor. For a recurring series, changing the date moves each occurrence by the same number of days.
 
+### Tunisian teaching calendar
+
+Class imports skip public holidays and university breaks after calculating weekly or alternating dates. The import summary counts skipped sessions. Existing classes on closed dates stay in SQLite but disappear from all calendar views and upcoming events. Exams remain visible. Weekends and summer dates follow the selected timetable and semester limits unless a confirmed closure applies.
+
+- Fixed holidays recur annually under [presidential decree 2021-223](https://jort.tn/view/journal-officiel/ar/2021/113/decret-presidentiel-2021-223/).
+- Ministry circulars [51 for 2025–26](https://www.mes.tn/image.php?id=20100) and [28 for 2026–27](https://www.mes.tn/image.php?id=21088) set university breaks. The last day of classes before each break remains a teaching day.
+- Confirmed lunar dates come from [Mouled 2025](https://pm.gov.tn/fr/node/2849), [Eid al-Fitr 2026](https://www.pm.gov.tn/ar/article/blagh-33), [Eid al-Adha 2026](https://pm.gov.tn/ar/article/blagh-34), [Hijri New Year 2026](https://www.tap.info.tn/ar/ويب-سيت-سياسة-Portal-Politic/20292756-غدا-الثلاثاء-مفتتح) and [Mouled 2026](https://www.pm.gov.tn/fr/article/avis-5).
+
+Update `BREAKS` and `CONFIRMED` in `backend/holidays.py` as the ministry and Tunisian authorities publish new dates. The app does not predict lunar dates or fetch calendar updates automatically.
+
 The Windows setup script downloads the checksum-pinned Tesseract 5.2.0 NuGet archive and extracts the matching native runtime into the ignored instance directory. French language data comes from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) under the license in `backend/tessdata-LICENSE`. On Linux use the system Tesseract 5 shared library in place of the Windows setup script.
 
 ## Project map
