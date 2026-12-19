@@ -102,7 +102,7 @@ class Grid:
 
 
 def extract(content, extension, kind):
-    from .timetables import parse, times
+    from .timetables import assign_exam_offsets, parse, times
     reader = None
     try:
         if extension != "pdf":
@@ -112,7 +112,10 @@ def extract(content, extension, kind):
                 image = ImageOps.exif_transpose(image)
                 image.thumbnail((2200, 3200))
                 reader = Reader()
-                return parse(Grid(image, reader, compressed=extension != "png"), kind)
+                result = parse(Grid(image, reader, compressed=extension != "png"), kind)
+                if kind == "Exam":
+                    assign_exam_offsets(result)
+                return result
         if not content.startswith(b"%PDF-"):
             raise ValueError("Invalid PDF")
         result = []
@@ -141,6 +144,8 @@ def extract(content, extension, kind):
                 text.close()
                 bitmap.close()
                 page.close()
+        if kind == "Exam":
+            assign_exam_offsets(result)
         return result
     finally:
         if reader is not None:

@@ -96,6 +96,15 @@ def event_fields(item, kind):
 
 def occurrences(item, kind, form):
     if kind == "Exam":
+        if form.get("examRange") is not None:
+            period = form["examRange"]
+            check(isinstance(period, dict), "Check the exam date range.")
+            start, end = day(period.get("first")), day(period.get("last"))
+            check(start <= end, "The exam period must end on or after its start.")
+            offset = item.get("dayOffset")
+            check(type(offset) is int and 0 <= offset <= (end-start).days,
+                  "The exam period is too short. Check the end date and selected exams.")
+            return [start + timedelta(days=offset)], 0
         return [day(item.get("date"))], 0
     first, last = day(form.get("first")), day(form.get("last"))
     check(0 <= (last-first).days <= 366, "Select a semester of up to one year.")

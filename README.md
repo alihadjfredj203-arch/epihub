@@ -47,7 +47,9 @@ An email address stays reserved for the first account that uses it. That account
 
 In **Schedule → Import timetable**, choose classes or exams, then drop a PDF, PNG, or JPEG. The local analyzer reads ruled tables using PDFium text coordinates and French Tesseract OCR. It supports up to six PDF pages, 10 MB per file, and 12 megapixels per image. Use a straight, sharp screenshot with the full header and borders. Check the results against the source because small text and compressed scans can be misread or missed.
 
-For classes, enter semester dates, choose your subgroup, and check the starting week for each alternating session. Week 1 is the Monday-based week containing the semester start. A shared A1/A2 label alone does not specify which practical meets first. For exams select the correct group and check each date. Only selected events are saved. The uploaded document is processed locally and discarded.
+For classes, enter semester dates, choose your subgroup, and check the starting week for each alternating session. Week 1 is the Monday-based week containing the semester start. A shared A1/A2 label alone does not specify which practical meets first. Only selected events are saved. The uploaded document is processed locally and discarded.
+
+For exams, choose a group and set the first and last dates. The first date anchors the first detected exam day. EPIHUB uses timetable order and the gaps between printed dates or weekdays to fill the preview. Exams on the same day stay together. The last date is an inclusive limit. Review the dates and correct any misread entries before confirming. Unchecking an exam leaves the other dates in place.
 
 **Save as** lets you replace one previous import of the same type. Replacement includes any individual edits to that batch. Personal events and other batches are separate. **Details** opens the event editor. For a recurring series, changing the date moves each occurrence by the same number of days.
 

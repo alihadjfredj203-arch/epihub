@@ -53,6 +53,30 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
 
+    def test_exam_period_deletes_only_selected_exam_dates(self):
+        client = self.student("range")
+        url = "/schedule/events"
+        for date_key in ("2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"):
+            lesson = dict(type="Class", date=date_key, subject="Lab", time="08:00")
+            self.post(client, url, payload=json.dumps(dict(action="personal", events=[lesson])))
+        exam = dict(subject="Math", dayOffset=0, group="A", time="09:00", end="10:00")
+        batch = dict(action="import", kind="Exam", label="Tests", group="A",
+                     events=[exam, dict(exam, subject="Oral", time="13:00", end="14:00"),
+                             dict(exam, subject="Physics", dayOffset=2)])
+
+        def save(last):
+            period = dict(first="2027-01-04", last=last)
+            return self.post(client, url, payload=json.dumps(dict(batch, examRange=period)))
+
+        self.assertEqual(save("2027-01-03").status_code, 400)
+        self.assertEqual(save("2027-01-05").status_code, 400)
+        self.assertEqual(len(client.get(url).json["events"]), 4)
+        self.assertEqual(save("2027-01-07").json["slots"], 3)
+        self.assertEqual([(e["date"], e["subject"]) for e in client.get(url).json["events"]], [
+            ("2027-01-04", "Math"), ("2027-01-04", "Oral"), ("2027-01-05", "Lab"),
+            ("2027-01-06", "Physics"), ("2027-01-07", "Lab"),
+        ])
+
     def test_exam_day_priority_in_both_import_orders(self):
         client = self.student("exams")
         url = "/schedule/events"

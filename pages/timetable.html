@@ -32,7 +32,15 @@
             </label>
             <small>Week 1 starts on the Monday of the semester’s first week. Tunisian public holidays and university breaks are skipped without shifting alternating weeks. Check each start week below.</small>
         </div>
-        <small>Exams remove all classes on the same date. Class imports skip exam days.</small>
+        <div id="examOptions" hidden>
+            <div class="field-grid">
+                <label>First exam date<input type="date" id="examStart"></label>
+                <label>Last exam date<input type="date" id="examEnd"></label>
+            </div>
+            <small>Changing the start date shifts the timetable in order, keeping same-day exams together and preserving gaps. The end date limits the range. You can correct dates below.</small>
+            <p id="examRangeError" class="account-error" role="alert" hidden></p>
+        </div>
+        <small>Only dates with selected exams lose their classes. Class imports skip exam days.</small>
         <p id="previewCount" role="status"></p>
         <div id="previewRows"></div>
         <div class="review-actions">

@@ -176,6 +176,25 @@ def course(title, teacher, frequency, room):
                 ambiguous=bool(re.search(r"\bG[A-Z]{3,}", details)))
 
 
+def assign_exam_offsets(events):
+    """Keep the spacing of each group's day rows, independent of selected exams."""
+    previous = {}
+    for item in events:
+        group = item["group"]
+        stamp = date.fromisoformat(item["date"]) if item["date"] else None
+        weekday = stamp.weekday() if stamp else item["weekday"]
+        offset = 0
+        if group in previous:
+            last_stamp, last_weekday, offset = previous[group]
+            # Keep skipped days and repeated time slots on the same day.
+            delta = (weekday - last_weekday) % 7
+            if stamp and last_stamp and stamp >= last_stamp:
+                delta = (stamp - last_stamp).days
+            offset += delta
+        item["dayOffset"] = offset
+        previous[group] = stamp, weekday, offset
+
+
 def parse(grid, kind):
     ys = lines(grid.dark, 1, .84, grid.gap)
     result = []
@@ -206,6 +225,9 @@ def parse(grid, kind):
                         group, subgroup = exam_header(group_line)
                         session = grid.read(pad*4, ys[index-2]+pad, grid.width-pad*8, ys[index-1]-pad) if index>1 else ""
                         session = re.split(r"\s*-\s*S\d|\d{4}", session)[0].strip(" |")
+                        # Weekday-only exams are valid, but a weekly class grid
+                        # must not be imported as exams and erase classes.
+                        class_layout = "emploi du temps" in fold(session) or re.search(r"\bseance\s*\d", fold(group_line))
                     else:
                         heading_top = ys[index-3]+pad if index >= 3 else 0
                         group = class_header(heading(grid, heading_top, ys[max(index-1,0)]-pad))
@@ -215,6 +237,8 @@ def parse(grid, kind):
         label = grid.read(grid.gap+2, top+grid.gap, columns[0][0]-grid.gap, bottom-grid.gap)
         weekday = next((i for i, name in enumerate(DAYS) if name in fold(label)), None)
         day = exam_day(label)
+        if exam and not day and class_layout:
+            continue
         if day and not exam:
             continue
         if weekday is None and not (exam and day):
@@ -248,7 +272,8 @@ def parse(grid, kind):
                     if re.search(r"\b(salle|labo?|amphi|s\s*\d+|e\d+)\b", extra, re.I):
                         subject, room = name, extra
                 subject = " ".join(subject.split())
-                result.append(dict(base, subject=subject, room=room, date=day, session=session, subgroup=subgroup))
+                result.append(dict(base, subject=subject, room=room, date=day, weekday=weekday,
+                                   session=session, subgroup=subgroup))
             else:
                 for fields in course_cards(grid, left, top, right, bottom):
                     result.append(dict(base, weekday=weekday, **course(*fields)))
@@ -261,6 +286,4 @@ def parse(grid, kind):
                        and "/" in other["subgroup"]}
             if len(matches) == 1:
                 row["subgroup"] = matches.pop()
-    if exam and not any(row.get("date") for row in result):
-        return []
     return result

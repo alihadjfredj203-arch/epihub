@@ -6,10 +6,22 @@ from unittest.mock import patch
 
 from backend.holidays import closure
 from backend.schedule import analysis_python
-from backend.timetables import course, text_cards
+from backend.timetables import assign_exam_offsets, course, text_cards
 
 
 class TimetableTests(unittest.TestCase):
+    def test_exam_offsets_keep_gaps_simultaneous_rows_and_groups(self):
+        rows = [
+            dict(group="A", date="2026-12-21"),
+            dict(group="A", date="2026-12-21"),
+            dict(group="A", date="2026-12-23"),
+            dict(group="B", date="", weekday=5),
+            dict(group="B", date="", weekday=0),
+            dict(group="A", date="", weekday=3),
+        ]
+        assign_exam_offsets(rows)
+        self.assertEqual([r["dayOffset"] for r in rows], [0, 0, 2, 0, 2, 3])
+
     def test_tunisian_university_break_boundaries_and_holidays(self):
         for value in ("2026-01-04", "2026-03-29", "2026-05-27", "2026-05-28", "2026-06-16",
                       "2026-08-25", "2026-10-15", "2026-12-13", "2026-12-27", "2027-01-01",

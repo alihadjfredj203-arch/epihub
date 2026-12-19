@@ -4,6 +4,8 @@ const review = element("reviewForm");
 const editor = element("eventDialog");
 const detected = element("detectedClass");
 const subgroup = element("mySubgroup");
+const examStart = element("examStart");
+const examEnd = element("examEnd");
 const drop = element("timetableDrop");
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 let batches = [];
@@ -116,6 +118,7 @@ function eligible(item) {
 
 function updateSelection() {
     let count = 0;
+    let outsideRange = false;
     for (const item of activeRows()) {
         const allowed = eligible(item);
         item.checkbox.disabled = !allowed;
@@ -124,11 +127,35 @@ function updateSelection() {
             control.disabled = !item.checkbox.checked && control.dataset.field !== "subgroup";
         }
         item.card.classList.toggle("excluded", !item.checkbox.checked);
-        if (item.checkbox.checked) count++;
+        if (item.checkbox.checked) {
+            count++;
+            if (item.type === "Exam" && examStart.value && examEnd.value &&
+                (item.date < examStart.value || item.date > examEnd.value)) outsideRange = true;
+        }
     }
     element("previewCount").textContent = count + " of " + activeRows().length + " selected for this group";
-    review.querySelector("button[type=submit]").disabled = !count || busy;
+    statusText("examRangeError", outsideRange ? "Some selected exams fall outside the range. Adjust the range or correct their dates." : "");
+    review.querySelector("button[type=submit]").disabled = !count || busy || outsideRange;
 }
+
+function applyExamRange(shiftDates) {
+    examEnd.min = examStart.value;
+    for (const item of activeRows()) {
+        const control = item.fields.querySelector('[data-field="date"]');
+        control.min = examStart.value;
+        control.max = examEnd.value;
+        if (shiftDates && examStart.value) {
+            item.date = dateKey(addDays(asDate(examStart.value), item.dayOffset));
+            control.value = item.date;
+            control.classList.toggle("needs-review", !control.value);
+        }
+    }
+    review.querySelector('input[type="checkbox"][required]').checked = false;
+    updateSelection();
+}
+
+examStart.addEventListener("input", () => applyExamRange(true));
+examEnd.addEventListener("input", () => applyExamRange(false));
 
 function showRows() {
     const list = element("previewRows");
@@ -154,6 +181,7 @@ function showRows() {
             updateSelection();
         });
         fields.querySelector('[data-field="subgroup"]').addEventListener("change", updateSelection);
+        if (item.type === "Exam") fields.querySelector('[data-field="date"]').addEventListener("input", updateSelection);
         header.append(label, create("small", "Check recognition"), remove);
         card.append(header, fields);
         list.append(card);
@@ -171,6 +199,13 @@ function chooseGroup() {
     subgroup.placeholder = groups.join(" or ") || "Optional";
     element("firstPhase").value = "";
     showRows();
+    const rows = activeRows();
+    if (rows[0]?.type === "Exam") {
+        const anchor = rows.find(item => item.sourceDate);
+        examStart.value = anchor ? dateKey(addDays(asDate(anchor.sourceDate), -anchor.dayOffset)) : "";
+        examEnd.value = anchor ? dateKey(addDays(asDate(examStart.value), rows.at(-1).dayOffset)) : "";
+        applyExamRange(true);
+    }
 }
 
 detected.addEventListener("change", chooseGroup);
@@ -223,10 +258,13 @@ analyzeForm.onsubmit = async event => {
     statusText("analysisStatus", "Analyzing document…");
     try {
         const result = await calendarRequest(analyzeForm.action, {method:"POST", body, signal:analysis.signal});
-        candidates = result.events.map(item => ({...item, selected:true}));
+        candidates = result.events.map(item => ({...item, sourceDate:item.date, selected:true}));
         const groups = [...new Set(candidates.map(item => item.group))];
         detected.replaceChildren(...groups.map(group => new Option(group || "Unrecognized group", group)));
         element("semesterOptions").hidden = kind === "Exam";
+        element("examOptions").hidden = kind !== "Exam";
+        examStart.required = examEnd.required = kind === "Exam";
+        examStart.disabled = examEnd.disabled = kind !== "Exam";
         element("semesterStart").required = element("semesterEnd").required = kind === "Class";
         element("replaceBatch").replaceChildren(new Option("New timetable", ""),
             ...batches.filter(batch => batch.kind === kind).map(batch => new Option("Replace " + batch.label + " (#" + batch.id + ")", batch.id)));
@@ -258,14 +296,19 @@ review.onsubmit = async event => {
         statusText("reviewError", "Choose a detected subgroup or correct the subgroup labels first.");
         return;
     }
-    const events = selectedRows.map(({fields, checkbox, card, ...item}) => ({...item, group}));
+    const examRange = kind === "Exam" ? {first:examStart.value, last:examEnd.value} : undefined;
+    const events = selectedRows.map(({fields, checkbox, card, sourceDate, ...item}) => {
+        // ISO date-only strings use UTC, so daylight saving cannot change the day count.
+        if (examRange) item.dayOffset = (Date.parse(item.date) - Date.parse(examRange.first)) / 86400000;
+        return {...item, group};
+    });
     const label = [group, subgroup.value, kind, first || events[0].date].filter(Boolean).join(" · ");
     busy = true;
     element("cancelTimetable").disabled = true;
     updateSelection();
     statusText("reviewError", "Saving…");
     try {
-        const result = await persist({action:"import", kind, group, subgroup:subgroup.value, first, last, replace, events, label});
+        const result = await persist({action:"import", kind, group, subgroup:subgroup.value, first, last, examRange, replace, events, label});
         selected = asDate(first && kind === "Class" ? first : events[0].date);
         updateCalendar();
         importDialog.close();
