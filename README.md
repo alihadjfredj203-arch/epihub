@@ -82,3 +82,76 @@ In database queries, `?` marks a value supplied separately from the SQL text. Fo
 The red and charcoal SVG wordmark and icon are vector adaptations of the supplied EPIHUB references. The shared CSS loads Inter and Montserrat locally under the SIL Open Font License. License files are included under `assets/fonts/` and the Lucide notice is under `assets/branding/`.
 
 The photograph [Façade principale EPI 02](https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg) by Habib M’henni is used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The resized image and its display crops and overlays are covered by the same license.
+
+## Password recovery on PythonAnywhere
+
+The login page links to `/forgot-password`. Active accounts of every role use the same flow.
+[Brevo Free](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)
+includes 300 sends per day across the account, transactional email and no card requirement.
+PythonAnywhere's [allowlist](https://www.pythonanywhere.com/whitelist/) includes
+`api.brevo.com`. The app uses the [transactional HTTPS endpoint](https://developers.brevo.com/reference/send-transac-email)
+via Python's built-in urllib with the host's [proxy settings](https://help.pythonanywhere.com/pages/403ForbiddenError/).
+Leave those proxy settings intact. No SMTP port, extra package or background worker is needed.
+
+1. Create a free Brevo account, complete account validation and enable transactional sending.
+   Under **Settings > Senders, Domains & Dedicated IPs**, add a sender you control and confirm its verification email.
+   A free mailbox may have its [sender address rewritten by Brevo](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders).
+   Under **SMTP & API > API Keys**, generate a dedicated API key. Keep it private.
+2. In a PythonAnywhere Bash console, back up the existing SQLite file with SQLite's backup command
+   before upgrading. From the project directory, run the following with the web app's virtual environment active.
+   For a custom database, substitute the actual absolute path used by the web app.
+
+   ```bash
+   db=instance/campushub.sqlite3
+   [ -f "$db" ] || db=instance/epihub.sqlite3
+   test -f "$db" && sqlite3 -readonly "$db" ".backup '$HOME/epihub-$(date +%Y%m%d-%H%M%S).sqlite3'"
+   ```
+
+   Confirm the backup exists. Run `git pull --ff-only origin main` in the existing checkout.
+   Keep the original database path and all existing account records. On reload, the app creates
+   the password_resets table, index and invalidation trigger if missing. No reseeding is needed.
+3. Generate a private random value once with `python -c "import secrets; print(secrets.token_hex(32))"`.
+   In **Web > Code > WSGI configuration file** outside the Git checkout, set the following environment
+   variables before importing the Flask app. Replace every placeholder. Keep the secret stable across reloads.
+   Preserve the existing import path, database settings and any other trusted hosts in use.
+
+   ```python
+   import os
+   os.environ["BREVO_API_KEY"] = "<Brevo API key>"
+   os.environ["EPIHUB_MAIL_FROM"] = "<verified sender email address>"
+   os.environ["EPIHUB_RESET_SECRET"] = "<64 hex characters generated above>"
+   os.environ["EPIHUB_TRUSTED_HOSTS"] = "epihub.pythonanywhere.com"
+   ```
+
+   The first three settings enable recovery. The fourth allows the deployed hostname.
+   Keep `EPIHUB_LOCAL_HTTP` unset for HTTPS. Never put credentials in templates, source control,
+   browser storage, screenshots or support messages. The app returns 503 for recovery requests
+   when credentials are missing or the secret is shorter than 32 characters.
+
+4. Immediately after the existing WSGI code creates `application`, use PythonAnywhere's
+   [trusted client IP header](https://help.pythonanywhere.com/pages/WebAppClientIPAddresses)
+   so login and recovery limits apply per client. Only use this wrapper behind PythonAnywhere's proxy.
+
+   ```python
+   epihub_app = application
+
+   def application(environ, start_response):
+       if environ.get("HTTP_X_REAL_IP"):
+           environ["REMOTE_ADDR"] = environ["HTTP_X_REAL_IP"]
+       return epihub_app(environ, start_response)
+   ```
+
+5. Click **Reload** on the Web tab. Use a test account with an inbox you control.
+   Request a code, check **Brevo > Transactional > Logs**, and enter it in the requesting browser.
+   Confirm login with the new password and sign-out on another device. If delivery fails, check
+   the PythonAnywhere error log for the Brevo status, sender verification, account activation,
+   API key permissions and daily quota. A generic confirmation protects account privacy even on delivery failure.
+   An unauthenticated connectivity check from a PythonAnywhere console is
+   `python -c "import urllib.request; urllib.request.urlopen('https://api.brevo.com/v3/account', timeout=8)"`.
+   A Brevo HTTP 401 indicates the endpoint is reachable. A proxy tunnel 403 indicates a network restriction.
+
+Codes expire in 10 minutes and allow five attempts. A new code invalidates earlier pending codes.
+Sends have a 60-second cooldown and limits of four per address and 20 per IP per hour.
+Verification allows ten attempts per address and 40 per IP per 15 minutes. A verified browser
+has five minutes to submit a new password of 15 to 128 characters. Resetting consumes all grants
+and signs the account out everywhere. The local test suite mocks HTTP delivery and uses disposable databases.

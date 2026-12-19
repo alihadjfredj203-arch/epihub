@@ -22,6 +22,26 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS password_resets (
+    session_hash TEXT PRIMARY KEY NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    code_mac TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    resend_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    verified_until INTEGER
+);
+CREATE INDEX IF NOT EXISTS resets_user ON password_resets(user_id);
+
+CREATE TRIGGER IF NOT EXISTS cancel_password_resets
+AFTER UPDATE OF password_hash, email, status, role ON users
+WHEN NEW.password_hash <> OLD.password_hash OR NEW.email <> OLD.email
+     OR NEW.status <> OLD.status OR NEW.role <> OLD.role
+BEGIN
+    DELETE FROM password_resets WHERE user_id = OLD.id;
+END;
+
 CREATE TABLE IF NOT EXISTS login_limits (
     bucket TEXT PRIMARY KEY NOT NULL,
     attempts INTEGER NOT NULL,

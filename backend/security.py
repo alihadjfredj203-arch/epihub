@@ -98,7 +98,7 @@ def apply_session_cookie(response):
 
 def revoke_user_sessions(connection, user_id):
     connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-    if g.user["id"] == user_id:
+    if g.user and g.user["id"] == user_id:
         g.clear_session = True
 
 
@@ -108,18 +108,22 @@ def reserve_login_attempt(email):
     if email is not None:
         buckets.append((f"account:{digest(email)}", 8))
     with write_transaction() as connection:
-        connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
-        for key, limit in buckets:
-            row = connection.execute(
-                "SELECT attempts, expires_at FROM login_limits WHERE bucket = ?", (key,),
-            ).fetchone()
-            if row is not None and row["attempts"] >= limit:
-                return row["expires_at"] - now
-        connection.executemany(
-            """INSERT INTO login_limits (bucket, attempts, expires_at) VALUES (?, 1, ?)
-               ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1""",
-            [(key, now + LOGIN_WINDOW) for key, _ in buckets],
-        )
+        return reserve_attempt(connection, now, [(key, limit, LOGIN_WINDOW) for key, limit in buckets])
+
+
+def reserve_attempt(connection, now, buckets):
+    connection.execute("DELETE FROM login_limits WHERE expires_at <= ?", (now,))
+    for key, limit, window in buckets:
+        row = connection.execute(
+            "SELECT attempts, expires_at FROM login_limits WHERE bucket = ?", (key,),
+        ).fetchone()
+        if row is not None and row["attempts"] >= limit:
+            return row["expires_at"] - now
+    connection.executemany(
+        """INSERT INTO login_limits (bucket, attempts, expires_at) VALUES (?, 1, ?)
+           ON CONFLICT(bucket) DO UPDATE SET attempts = attempts + 1""",
+        [(key, now + window) for key, _, window in buckets],
+    )
     return 0
 
 

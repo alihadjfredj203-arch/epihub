@@ -28,6 +28,7 @@
                    {% else %}autocomplete="current-password"{% endif %}>
         </label>
         {% if registering %}<p id="password-help">Use at least 15 characters.</p>{% endif %}
+        {% if not registering %}<a class="text-link forgot-link" href="{{ url_for('auth.forgot') }}">Forgot password?</a>{% endif %}
         <button type="submit">{{ heading }}</button>
     </form>
     {% if registering %}

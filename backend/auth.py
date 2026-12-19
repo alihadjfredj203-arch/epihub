@@ -3,7 +3,7 @@ import time
 
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
-from . import accounts
+from . import accounts, recovery
 from .db import db, write_transaction
 from .security import issue_session, login_required, require_current_user, reserve_login_attempt
 
@@ -38,6 +38,8 @@ def login():
         return redirect(url_for("dashboard"))
     if request.method == "GET":
         notice = "Account created. You can now log in." if request.args.get("registered") else None
+        if request.args.get("reset") == "1":
+            notice = "Password reset successfully. Log in with your new password."
         return render_template("auth.html", mode="login", values={}, notice=notice)
 
     try:
@@ -85,3 +87,57 @@ def logout():
         connection.execute("DELETE FROM sessions WHERE token_hash = ?", (g.session["token_hash"],))
     g.clear_session = True
     return redirect(url_for("home"), code=303)
+
+
+@bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot():
+    if g.user:
+        return redirect(url_for("dashboard"))
+    if request.method == "GET":
+        return render_template("recovery.html", step=1)
+    try:
+        email = accounts.email_address(request.form.get("email", ""))
+    except accounts.InvalidAccount as error:
+        return render_template("recovery.html", step=1, error=str(error)), 400
+    if not recovery.configured():
+        return render_template("recovery.html", step=1,
+                               error="Password recovery is temporarily unavailable. Please try later."), 503
+    response = redirect(url_for("auth.verify_code"), code=303)
+    recovery.send(email, response)
+    return response
+
+
+@bp.route("/forgot-password/verify", methods=["GET", "POST"])
+def verify_code():
+    row = recovery.current()
+    if not row or row["verified_until"] or not recovery.configured():
+        return redirect(url_for("auth.forgot"), code=303)
+    error = None
+    if request.method == "POST":
+        if request.form.get("action") == "resend":
+            response = redirect(url_for("auth.verify_code"), code=303)
+            recovery.send(row["email"], response)
+            return response
+        if recovery.verify("".join(request.form.getlist("digit"))):
+            return redirect(url_for("auth.reset_password"), code=303)
+        error = "Invalid or expired code. Check the digits or request a new code."
+    return render_template("recovery.html", step=2, error=error,
+                           wait=max(0, row["resend_at"] - int(time.time()))), 400 if error else 200
+
+
+@bp.route("/forgot-password/reset", methods=["GET", "POST"])
+def reset_password():
+    if not recovery.authorized(recovery.current()):
+        return redirect(url_for("auth.forgot"), code=303)
+    if request.method == "GET":
+        return render_template("recovery.html", step=3)
+    try:
+        password = request.form.get("password", "")
+        if password != request.form.get("confirmation"):
+            raise accounts.InvalidAccount("Passwords did not match.")
+        encoded = accounts.password_hash(password)
+    except accounts.InvalidAccount as error:
+        return render_template("recovery.html", step=3, error=str(error)), 400
+    if not recovery.reset(encoded):
+        return redirect(url_for("auth.forgot"), code=303)
+    return redirect(url_for("auth.login", reset=1), code=303)
