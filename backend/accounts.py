@@ -64,4 +64,4 @@ def insert_user(fields, encoded, role="USER"):
 
 
 def is_duplicate_email(error):
-    return str(error) == "UNIQUE constraint failed: users.email"
+    return str(error) in {"UNIQUE constraint failed: users.email", "email already reserved"}

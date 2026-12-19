@@ -1,3 +1,4 @@
+import hashlib
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -5,10 +6,15 @@ from pathlib import Path
 from flask import current_app, g
 
 
+def email_digest(address):
+    return hashlib.sha256(address.strip().lower().encode("utf-8")).digest()
+
+
 def db():
     if "db" not in g:
         g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
         g.db.row_factory = sqlite3.Row
+        g.db.create_function("email_digest", 1, email_digest, deterministic=True)
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
 

@@ -28,7 +28,7 @@ def register():
         if not accounts.is_duplicate_email(error):
             raise
         return render_template("auth.html", mode="register", values=request.form,
-                               error="An account already uses this email address."), 409
+                               error="This email address is unavailable."), 409
     return redirect(url_for("auth.login", registered=1), code=303)
 
 

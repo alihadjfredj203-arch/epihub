@@ -26,6 +26,8 @@ New installations use `instance/epihub.sqlite3`. Existing installations automati
 
 ## How accounts work
 
+An email address stays reserved for the first account that uses it. That account can switch back to an earlier address. Only the current address works for login and password recovery. Deleting an account leaves its addresses unavailable. SQLite retains a digest of each normalized address for this check. The first upgrade reserves all current addresses and cannot reconstruct earlier addresses that were already removed. Use the Flask database connection for account writes so the SQLite triggers have access to the registered `email_digest` function.
+
 - **Registration and login.** Registration creates an active `USER`. Email addresses are normalized and SQLite enforces uniqueness. Passwords use Argon2id. Login records the last successful sign-in and applies a 15-minute rate limit per account and client IP. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 - **Sessions.** The browser receives an opaque HttpOnly cookie. The server looks up its token digest in SQLite and reads the current account role and status on each request. Login rotates the token, sessions expire after eight hours, and logout revokes the current session. Account forms require CSRF tokens. [Flask web security guidance](https://flask.palletsprojects.com/en/stable/web-security/)
 - **Profiles.** Active users can edit their own name, email, and optional private phone number. Email and password changes require the current password and sign the account out everywhere. The phone number is visible only in the account owner's profile form.

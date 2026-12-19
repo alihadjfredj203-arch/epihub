@@ -64,7 +64,7 @@ def profile():
     except sqlite3.IntegrityError as error:
         if not accounts.is_duplicate_email(error):
             raise
-        return render_profile("An account already uses this email address.", 409)
+        return render_profile("This email address is unavailable.", 409)
     if changing_email:
         return redirect(url_for("auth.login"), code=303)
     return redirect(url_for("users.profile", saved=1), code=303)

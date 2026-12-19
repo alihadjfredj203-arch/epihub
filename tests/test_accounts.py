@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend import create_app
-from backend.db import db
+from backend.db import db, init_db
 from backend.security import COOKIE_NAME
 
 PASSWORD = "Long test passphrase 42!"
@@ -205,6 +205,55 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(other.get(DASHBOARD).location, "/login")
         self.assertIsNone(self.row())
         self.assertEqual(self.login(OWNER).status_code, 303)
+
+    def test_previous_email_only_available_to_original_owner(self):
+        self.register()
+        self.register(OWNER)
+        self.login()
+        replacement = "replacement@example.org"
+
+        def change(email):
+            return self.post("/profile", self.token("/profile"), first_name="Sam", last_name="River",
+                             current_password=PASSWORD, email=email)
+
+        self.assertEqual(change(replacement).status_code, 303)
+        self.assertEqual(self.register("  " + STUDENT.upper() + " ").status_code, 409)
+        self.assertEqual(self.login(STUDENT).status_code, 401)
+        self.assertEqual(self.login(OWNER).status_code, 303)
+        self.assertEqual(change(STUDENT.upper()).status_code, 409)
+        self.assertIsNotNone(self.row(OWNER))
+        self.post("/logout", self.token("/profile"))
+        self.assertEqual(self.login(replacement).status_code, 303)
+        self.assertEqual(change(STUDENT).status_code, 303)
+        self.assertEqual(self.register(replacement).status_code, 409)
+        self.assertEqual(self.login(STUDENT).status_code, 303)
+
+    def test_upgrade_and_deletion_keep_email_reserved_after_id_reuse(self):
+        self.register()
+        original = self.row()
+        with self.app.app_context():
+            # Simulate an installation from before reservations existed.
+            db().executescript("""
+                DROP TRIGGER reserve_registration_email;
+                DROP TRIGGER reserve_profile_email;
+                DROP TABLE email_reservations;
+            """)
+            init_db()
+            init_db()
+            self.assertEqual(dict(db().execute("SELECT * FROM users").fetchone()), dict(original))
+            with db() as conn:
+                conn.execute("UPDATE users SET email = ? WHERE id = ?", (OWNER, original["id"]))
+                conn.execute("DELETE FROM users WHERE id = ?", (original["id"],))
+            init_db()
+            self.assertEqual(db().execute(
+                "SELECT COUNT(*) FROM email_reservations WHERE owner_id IS NULL"
+            ).fetchone()[0], 2)
+        self.assertEqual(self.register(STUDENT).status_code, 409)
+        self.assertEqual(self.register(OWNER).status_code, 409)
+        self.assertEqual(self.register("fresh@example.org").status_code, 303)
+        self.assertEqual(self.row("fresh@example.org")["id"], original["id"])
+        with self.app.app_context(), self.assertRaises(sqlite3.IntegrityError), db() as conn:
+            conn.execute("UPDATE users SET email = ?", (STUDENT,))
 
     def test_sqlite_constraints(self):
         self.assertEqual(self.register().status_code, 303)

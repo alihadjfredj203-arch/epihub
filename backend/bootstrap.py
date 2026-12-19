@@ -42,5 +42,5 @@ def init_super_admin():
     except sqlite3.IntegrityError as error:
         if not is_duplicate_email(error):
             raise
-        raise click.ClickException("Use an email address that is not already registered.") from error
+        raise click.ClickException("This email address is unavailable.") from error
     click.echo("Super administrator created.")

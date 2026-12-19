@@ -12,6 +12,37 @@ CREATE TABLE IF NOT EXISTS users (
     last_login TEXT
 );
 
+-- Keep the reservation after deletion. A recycled user ID cannot claim it.
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS email_reservations (
+    address_digest BLOB PRIMARY KEY NOT NULL,
+    owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS email_reservations_owner ON email_reservations(owner_id);
+
+INSERT INTO email_reservations (address_digest, owner_id)
+SELECT email_digest(email), id FROM users WHERE 1
+ON CONFLICT(address_digest) DO NOTHING;
+
+CREATE TRIGGER IF NOT EXISTS reserve_registration_email
+AFTER INSERT ON users
+BEGIN
+    SELECT RAISE(ABORT, 'email already reserved')
+    WHERE EXISTS (SELECT 1 FROM email_reservations WHERE address_digest = email_digest(NEW.email));
+    INSERT INTO email_reservations (address_digest, owner_id) VALUES (email_digest(NEW.email), NEW.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS reserve_profile_email
+AFTER UPDATE OF email ON users WHEN NEW.email <> OLD.email
+BEGIN
+    SELECT RAISE(ABORT, 'email already reserved')
+    WHERE EXISTS (SELECT 1 FROM email_reservations
+                  WHERE address_digest = email_digest(NEW.email) AND owner_id IS NOT NEW.id);
+    INSERT INTO email_reservations (address_digest, owner_id) VALUES (email_digest(NEW.email), NEW.id)
+    ON CONFLICT(address_digest) DO NOTHING;
+END;
+COMMIT;
+
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY NOT NULL,
     csrf_token TEXT NOT NULL,
