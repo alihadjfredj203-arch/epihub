@@ -86,17 +86,18 @@ The photograph [Façade principale EPI 02](https://commons.wikimedia.org/wiki/Fi
 ## Password recovery on PythonAnywhere
 
 The login page links to `/forgot-password`. Active accounts of every role use the same flow.
-[Brevo Free](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)
-includes 300 sends per day across the account, transactional email and no card requirement.
-PythonAnywhere's [allowlist](https://www.pythonanywhere.com/whitelist/) includes
-`api.brevo.com`. The app uses the [transactional HTTPS endpoint](https://developers.brevo.com/reference/send-transac-email)
-via Python's built-in urllib with the host's [proxy settings](https://help.pythonanywhere.com/pages/403ForbiddenError/).
+[Mailjet Free](https://www.mailjet.com/pricing/) includes 200 emails per day up to 6,000 per
+month without a card. PythonAnywhere's [allowlist](https://www.pythonanywhere.com/whitelist/)
+includes `api.mailjet.com`. The app uses [Send API v3.1](https://dev.mailjet.com/docs/email-api/send-api-v31/send-basic-email)
+over HTTPS with urllib and the host's [proxy settings](https://help.pythonanywhere.com/pages/403ForbiddenError/).
 Leave those proxy settings intact. No SMTP port, extra package or background worker is needed.
 
-1. Create a free Brevo account, complete account validation and enable transactional sending.
-   Under **Settings > Senders, Domains & Dedicated IPs**, add a sender you control and confirm its verification email.
-   A free mailbox may have its [sender address rewritten by Brevo](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders).
-   Under **SMTP & API > API Keys**, generate a dedicated API key. Keep it private.
+1. Create a free Mailjet account. Under **My Account > Add a Sender Domain or Address**,
+   [add one sender address](https://documentation.mailjet.com/hc/en-us/articles/360042759253-How-to-add-a-sender-address)
+   and confirm it via email. With a free mailbox, check spam during testing because delivery can vary.
+   Open [API Key Management](https://documentation.mailjet.com/hc/en-us/articles/360043225693-What-is-an-API-key)
+   and securely save both the API key and its matching secret key. The secret is displayed only once.
+   Use the same Mailjet account for the sender and keys.
 2. In a PythonAnywhere Bash console, back up the existing SQLite file with SQLite's backup command
    before upgrading. From the project directory, run the following with the web app's virtual environment active.
    For a custom database, substitute the actual absolute path used by the web app.
@@ -117,13 +118,16 @@ Leave those proxy settings intact. No SMTP port, extra package or background wor
 
    ```python
    import os
-   os.environ["BREVO_API_KEY"] = "<Brevo API key>"
+   os.environ["MAILJET_API_KEY"] = "<Mailjet API key>"
+   os.environ["MAILJET_SECRET_KEY"] = "<Mailjet secret key>"
    os.environ["EPIHUB_MAIL_FROM"] = "<verified sender email address>"
    os.environ["EPIHUB_RESET_SECRET"] = "<64 hex characters generated above>"
    os.environ["EPIHUB_TRUSTED_HOSTS"] = "epihub.pythonanywhere.com"
    ```
 
-   The first three settings enable recovery. The fourth allows the deployed hostname.
+   The first four settings enable recovery. The fifth allows the deployed hostname.
+   When switching providers, remove the old provider key and keep the existing reset secret.
+   The Mailjet secret key and the EPIHUB reset secret are separate values.
    Keep `EPIHUB_LOCAL_HTTP` unset for HTTPS. Never put credentials in templates, source control,
    browser storage, screenshots or support messages. The app returns 503 for recovery requests
    when credentials are missing or the secret is shorter than 32 characters.
@@ -142,13 +146,10 @@ Leave those proxy settings intact. No SMTP port, extra package or background wor
    ```
 
 5. Click **Reload** on the Web tab. Use a test account with an inbox you control.
-   Request a code, check **Brevo > Transactional > Logs**, and enter it in the requesting browser.
+   Request a code, check Mailjet message history, and enter it in the requesting browser.
    Confirm login with the new password and sign-out on another device. If delivery fails, check
-   the PythonAnywhere error log for the Brevo status, sender verification, account activation,
+   the PythonAnywhere error log for Mailjet errors, sender verification, account activation,
    API key permissions and daily quota. A generic confirmation protects account privacy even on delivery failure.
-   An unauthenticated connectivity check from a PythonAnywhere console is
-   `python -c "import urllib.request; urllib.request.urlopen('https://api.brevo.com/v3/account', timeout=8)"`.
-   A Brevo HTTP 401 indicates the endpoint is reachable. A proxy tunnel 403 indicates a network restriction.
 
 Codes expire in 10 minutes and allow five attempts. A new code invalidates earlier pending codes.
 Sends have a 60-second cooldown and limits of four per address and 20 per IP per hour.

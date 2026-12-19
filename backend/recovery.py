@@ -1,4 +1,5 @@
-"""Session-bound recovery challenges and Brevo delivery."""
+"""Session-bound recovery challenges and Mailjet delivery."""
+import base64
 import hmac
 import json
 import os
@@ -19,18 +20,22 @@ class NoRedirect(HTTPRedirectHandler):
 
 def configured():
     return (len(os.environ.get("EPIHUB_RESET_SECRET", "")) >= 32
-            and bool(os.environ.get("BREVO_API_KEY")) and bool(os.environ.get("EPIHUB_MAIL_FROM")))
+            and all(os.environ.get(key) for key in
+                    ("MAILJET_API_KEY", "MAILJET_SECRET_KEY", "EPIHUB_MAIL_FROM")))
 
 
 def deliver(payload, logger):
     try:
-        req = Request("https://api.brevo.com/v3/smtp/email", data=json.dumps(payload).encode(),
-                      headers={"api-key": os.environ["BREVO_API_KEY"], "Content-Type": "application/json"})
+        credentials = f"{os.environ['MAILJET_API_KEY']}:{os.environ['MAILJET_SECRET_KEY']}"
+        token = base64.b64encode(credentials.encode()).decode("ascii")
+        req = Request("https://api.mailjet.com/v3.1/send", data=json.dumps({"Messages": [payload]}).encode(),
+                      headers={"Authorization": f"Basic {token}", "Content-Type": "application/json"})
         with build_opener(NoRedirect()).open(req, timeout=8) as response:
-            if response.status != 201:
-                logger.warning("Unexpected Brevo response status %s", response.status)
-    except (OSError, ValueError, KeyError) as error:
-        logger.error("Recovery delivery failed (%s)", getattr(error, "code", type(error).__name__))
+            result = json.load(response)
+            if result["Messages"][0]["Status"] != "success":
+                logger.error("Mailjet rejected recovery email")
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        logger.error("Mailjet recovery delivery failed (%s)", getattr(error, "code", type(error).__name__))
 
 
 def mac(session, code):
@@ -85,10 +90,10 @@ def send(email, response):
 
     if uid:
         payload = {
-            "sender": {"name": "EPIHUB", "email": os.environ["EPIHUB_MAIL_FROM"]},
-            "to": [{"email": email}], "subject": "Reset your EPIHUB password",
-            "htmlContent": render_template("reset_email.html", code=code),
-            "textContent": f"Your EPIHUB password reset code is {code}. It expires in 10 minutes. "
+            "From": {"Name": "EPIHUB", "Email": os.environ["EPIHUB_MAIL_FROM"]},
+            "To": [{"Email": email}], "Subject": "Reset your EPIHUB password",
+            "HTMLPart": render_template("reset_email.html", code=code),
+            "TextPart": f"Your EPIHUB password reset code is {code}. It expires in 10 minutes. "
                            "Never share this code. If you did not request it, ignore this message.",
         }
         logger = current_app.logger

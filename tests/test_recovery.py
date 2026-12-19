@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -26,13 +27,15 @@ class RecoveryTests(unittest.TestCase):
         self.client = self.app.test_client()
         with self.app.app_context(), write_transaction():
             accounts.insert_user(("Test", "User", EMAIL, None), accounts.password_hash(OLD))
-        env = patch.dict(os.environ, EPIHUB_RESET_SECRET="x"*40, BREVO_API_KEY="mock-key",
+        env = patch.dict(os.environ, EPIHUB_RESET_SECRET="x"*40,
+                         MAILJET_API_KEY="mock-key", MAILJET_SECRET_KEY="mock-secret",
                          EPIHUB_MAIL_FROM="sender@example.org")
         env.start()
         self.addCleanup(env.stop)
         mock = patch("backend.recovery.build_opener")
         self.sender = mock.start().return_value.open
-        self.sender.return_value.__enter__.return_value.status = 201
+        self.response = self.sender.return_value.__enter__.return_value
+        self.response.read.return_value = b'{"Messages":[{"Status":"success"}]}'
         self.addCleanup(mock.stop)
 
     def post(self, path, client=None, **fields):
@@ -47,11 +50,14 @@ class RecoveryTests(unittest.TestCase):
     def send(self):
         self.assertEqual(self.post(START, email=EMAIL.upper()).location, VERIFY)
         req = self.sender.call_args.args[0]
-        self.assertEqual(req.full_url, "https://api.brevo.com/v3/smtp/email")
-        payload = json.loads(req.data)
-        self.assertEqual(payload["to"], [{"email": EMAIL}])
-        code = re.search(r"\b[0-9]{6}\b", payload["textContent"])[0]
-        self.assertIn(code, payload["htmlContent"])
+        self.assertEqual(req.full_url, "https://api.mailjet.com/v3.1/send")
+        auth = base64.b64encode(b"mock-key:mock-secret").decode()
+        self.assertEqual(req.get_header("Authorization"), f"Basic {auth}")
+        payload, = json.loads(req.data)["Messages"]
+        self.assertEqual(payload["From"], {"Name": "EPIHUB", "Email": "sender@example.org"})
+        self.assertEqual(payload["To"], [{"Email": EMAIL}])
+        code = re.search(r"\b[0-9]{6}\b", payload["TextPart"])[0]
+        self.assertIn(code, payload["HTMLPart"])
         return code
 
     def update(self, sql, *args):
@@ -118,7 +124,7 @@ class RecoveryTests(unittest.TestCase):
             with patch("time.time", return_value=now+61*minute):
                 self.post(VERIFY, action="resend")
         self.assertEqual(self.sender.call_count, 4)
-        last = json.loads(self.sender.call_args.args[0].data)["textContent"]
+        last = json.loads(self.sender.call_args.args[0].data)["Messages"][0]["TextPart"]
         with patch("time.time", return_value=now+800):
             self.assertEqual(self.post(VERIFY, digit=list(re.search(r"\d{6}", last)[0])).status_code, 400)
 
@@ -129,7 +135,17 @@ class RecoveryTests(unittest.TestCase):
         self.update("UPDATE users SET email=?", "changed@example.org")
         self.assertEqual(self.client.get(RESET).location, START)
 
+    def test_mailjet_rejection_is_private(self):
+        self.response.read.return_value = b'{"Messages":[{"Status":"error","Errors":["private detail"]}]}'
+        with self.assertLogs("backend", level="ERROR") as logs:
+            self.assertEqual(self.post(START, email=EMAIL).location, VERIFY)
+        self.assertNotIn("private detail", str(logs.output))
+        self.assertNotIn("mock-secret", str(logs.output))
+
     def test_missing_configuration_and_delivery_failure(self):
+        with patch.dict(os.environ, MAILJET_SECRET_KEY=""):
+            self.assertEqual(self.post(START, email=EMAIL).status_code, 503)
+        self.sender.assert_not_called()
         with patch.dict(os.environ, EPIHUB_RESET_SECRET=""):
             self.assertEqual(self.post(START, email=EMAIL).status_code, 503)
         self.sender.side_effect = TimeoutError()
