@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import BoundedSemaphore
 from uuid import uuid4
 
-from flask import Blueprint, abort, g, request
+from flask import Blueprint, abort, current_app, g, request
 
 from .db import db, write_transaction
 from .security import login_required, require_current_user
@@ -38,6 +38,12 @@ def clean(value, required=False):
     return value.strip()
 
 
+def analysis_python():
+    # Under uWSGI sys.executable can point to the web server itself.
+    python = Path(sys.prefix) / "bin" / "python"
+    return str(python) if python.is_file() else sys.executable
+
+
 @bp.post("/analyze")
 @login_required
 def analyze():
@@ -54,17 +60,23 @@ def analyze():
     try:
         # Isolate native PDF and OCR processing and bound the lifetime of each job.
         process = subprocess.run(
-            [sys.executable, "-m", "backend.recognition", extension, kind],
+            [analysis_python(), "-m", "backend.recognition", extension, kind],
             cwd=Path(__file__).resolve().parent.parent, input=content, capture_output=True, timeout=65,
         )
         if process.returncode == 2:
             return {"error": "Local OCR is unavailable. Check the OCR installation."}, 503
-        events = json.loads(process.stdout) if process.returncode == 0 else []
+        if process.returncode:
+            current_app.logger.error("Timetable worker exited with status %s", process.returncode)
+            return {"error": "Timetable processing failed. Check the file or contact EPIHUB support."}, 422
+        events = json.loads(process.stdout)
         if not events or len(events) > 200:
             return {"error": "Unable to recognize timetable. Check the type or try a clearer, cropped table."}, 422
         return {"events": events}
     except subprocess.TimeoutExpired:
         return {"error": "Analysis timed out. Try a smaller document."}, 422
+    except (OSError, ValueError):
+        current_app.logger.error("Timetable worker unavailable or invalid response")
+        return {"error": "Timetable processing is unavailable. Contact EPIHUB support."}, 503
     finally:
         analysis_slot.release()
 

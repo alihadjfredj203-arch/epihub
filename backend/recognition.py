@@ -96,12 +96,14 @@ class Grid:
                                                  right / self.scale, (self.height-top) / self.scale)
             if content.strip():
                 return content.strip()
+        if self.reader is None:
+            return ""
         return self.reader.read(self.rgb[top:bottom, left:right])
 
 
 def extract(content, extension, kind):
-    from .timetables import parse
-    reader = Reader()
+    from .timetables import parse, times
+    reader = None
     try:
         if extension != "pdf":
             with Image.open(io.BytesIO(content), formats=["PNG" if extension == "png" else "JPEG"]) as image:
@@ -109,6 +111,7 @@ def extract(content, extension, kind):
                     raise ValueError("Image too large")
                 image = ImageOps.exif_transpose(image)
                 image.thumbnail((2200, 3200))
+                reader = Reader()
                 return parse(Grid(image, reader, compressed=extension != "png"), kind)
         if not content.startswith(b"%PDF-"):
             raise ValueError("Invalid PDF")
@@ -121,21 +124,27 @@ def extract(content, extension, kind):
                 scale = min(1800 / width, 2800 / height, 4)
                 text = page.get_textpage()
                 compressed = False
-                if not text.count_chars():
-                    images = list(page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_IMAGE]))
-                    if len(images) == 1:
-                        compressed = "DCTDecode" in images[0].get_filters()
-                        native_width, native_height = images[0].get_px_size()
-                        if native_width <= 2200 and native_height <= 3200 and abs(native_width/width-native_height/height) < .01:
-                            scale = native_width / width
+                images = list(page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_IMAGE]))
+                chars = text.count_chars()
+                if not chars and len(images) == 1:
+                    compressed = "DCTDecode" in images[0].get_filters()
+                    native_width, native_height = images[0].get_px_size()
+                    if native_width <= 2200 and native_height <= 3200 and abs(native_width/width-native_height/height) < .01:
+                        scale = native_width / width
                 bitmap = page.render(scale=scale)
-                result.extend(parse(Grid(bitmap.to_pil(), reader, text, scale, compressed), kind))
+                # Empty cells on a text timetable need no OCR. Keep the OCR
+                # fallback for scans and mixed pages with rasterized content.
+                native = not images and chars > 0 and len(times(text.get_text_range(0, min(chars, 4096)))) >= 2
+                if not native and reader is None:
+                    reader = Reader()
+                result.extend(parse(Grid(bitmap.to_pil(), None if native else reader, text, scale, compressed), kind))
                 text.close()
                 bitmap.close()
                 page.close()
         return result
     finally:
-        reader.close()
+        if reader is not None:
+            reader.close()
 
 
 if __name__ == "__main__":

@@ -93,10 +93,30 @@ def compressed_cards(grid, area):
         yield name, teacher, frequency, room
 
 
+def text_cards(text):
+    """Some EPI exports use a literal pipe instead of a drawn column divider."""
+    rows = [line.strip() for line in text.splitlines() if line.strip()]
+    if not rows or len(rows) % 3:
+        return []
+    cards = []
+    for i in range(0, len(rows), 3):
+        title, details, room = rows[i:i+3]
+        teacher, separator, frequency = details.partition("|")
+        if not separator or not re.search(r"semaine|quinzaine", frequency, re.I):
+            return []
+        cards.append((title, teacher.strip(), frequency.strip(), room))
+    return cards
+
+
 def course_cards(grid, left, top, right, bottom):
     pad = grid.pad
     inset = max(3, round((right-left)*.042))
     x, end = left + inset, right - inset
+    if grid.text:
+        cards = text_cards(grid.read(x, top+grid.gap, end, bottom-grid.gap))
+        if cards:
+            yield from cards
+            return
     area = grid.rgb[top:bottom, x:end]
     if not area.size:
         return
