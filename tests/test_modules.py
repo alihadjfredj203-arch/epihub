@@ -263,27 +263,36 @@ class ModuleTests(unittest.TestCase):
         alice = self.student("alice")
         bob = self.student("bob")
         url = "/wallet/demo-card"
+        register = url + "/register"
         history = "/wallet/transactions"
-        initial = alice.get(url).get_json()
-        self.assertEqual(initial, dict(day="2026-01-04", balance=0, available=500000))
-        fields = dict(initial, amount=50, confirm="yes")
-        self.assertEqual(alice.post(url, data=fields).status_code, 403)
-        self.assertEqual(self.post(alice, url, **initial, amount=50).status_code, 400)
-        for amount in [0, -5, "0.5"]:
-            self.assertEqual(self.post(alice, url, **initial, amount=amount, confirm="yes").status_code, 400)
-        self.assertEqual(self.post(alice, url, **fields).status_code, 204)
+        self.assertIsNone(alice.get(url).get_json()["card"])
+        fields = dict(revision=0, balance=0, amount=500, confirm="yes")
         self.assertEqual(self.post(alice, url, **fields).status_code, 409)
-        updated = alice.get(url).get_json()
-        self.assertEqual(updated, dict(day="2026-01-04", balance=50000, available=450000))
-        self.assertEqual(bob.get(url).get_json(), initial)
-        self.assertEqual(self.post(alice, url, **updated, amount=451, confirm="yes").status_code, 409)
-        self.assertEqual(alice.get(history).get_json()["summary"]["recharges"], 50000)
-        self.assertEqual(self.post(alice, history + "/clear", confirm="delete", count=1).status_code, 204)
-        self.assertEqual(alice.get(url).get_json(), updated)
-        self.assertEqual(self.post(alice, url, **updated, amount=450, confirm="yes").status_code, 204)
-        self.assertEqual(alice.get(url).get_json()["available"], 0)
-        today.return_value = date(2026, 1, 5)
-        self.assertEqual(alice.get(url).get_json(), dict(day="2026-01-05", balance=500000, available=500000))
+        card = dict(demo_number="DEMO-12345678", alias="Alex Campus", expiry="2028-01", revision=0)
+        self.assertEqual(alice.post(register, data=card).status_code, 403)
+        for invalid in [dict(demo_number="1234567890123456"), dict(alias="123"), dict(expiry="2025-12"),
+                        dict(expiry="2027-13")]:
+            self.assertEqual(self.post(alice, register, **(card | invalid)).status_code, 400)
+        self.assertEqual(self.post(alice, register, **card).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["card"], dict(card, revision=1))
+        self.assertIsNone(bob.get(url).get_json()["card"])
+        fields["revision"] = 1
+        self.assertEqual(alice.post(url, data=fields).status_code, 403)
+        self.assertEqual(self.post(alice, url, **dict(fields, confirm="no")).status_code, 400)
+        for amount in [0, -5, "0.5", 501]:
+            self.assertEqual(self.post(alice, url, **dict(fields, amount=amount)).status_code, 400)
+        for i in range(3):
+            fields.update(revision=i + 1, balance=i * 500000)
+            self.assertEqual(self.post(alice, url, **fields).status_code, 204)
+            self.assertEqual(self.post(alice, url, **fields).status_code, 409)
+        self.assertEqual(alice.get(history).get_json()["summary"]["recharges"], 1500000)
+        self.assertEqual(self.post(alice, history + "/clear", confirm="delete", count=3).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["card"], dict(card, revision=4))
+        today.return_value = date(2028, 2, 1)
+        self.assertEqual(self.post(alice, url, **dict(fields, revision=4, balance=1500000)).status_code, 409)
+        replacement = dict(card, revision=4, expiry="2030-02", alias="Sam Campus")
+        self.assertEqual(self.post(alice, register, **replacement).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["card"], dict(replacement, revision=5))
 
     def test_clear_wallet_history(self):
         alice = self.student("alice")

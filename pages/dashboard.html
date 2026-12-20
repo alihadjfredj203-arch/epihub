@@ -106,15 +106,33 @@
             </form>
         </div>
         <dialog id="demoDialog" class="search-dialog" aria-labelledby="demoTitle" aria-describedby="demoNote">
-            <form id="demoForm" class="module-form" method="post" action="{{ url_for('wallet.demo_recharge') }}">
+            <form id="demoForm" class="module-form" method="post" autocomplete="off" action="{{ url_for('wallet.demo_recharge') }}" data-register="{{ url_for('wallet.register_demo_card') }}">
                 <h3 id="demoTitle">Simulate a card top-up</h3>
-                <p class="muted" id="demoNote">Only your wallet tracker changes. No real money moves.</p>
+                <p class="muted" id="demoNote">Simulation only. Use made-up details. Never enter real card information.</p>
+                <fieldset id="demoSetup" hidden disabled>
+                    <button class="button-outline" type="button" id="randomDemo">Generate random details</button>
+                    <label>Demo card number
+                        <span class="demo-number"><span>DEMO-</span><input id="demoDigits" inputmode="numeric" pattern="[0-9]{8}" placeholder="8 fictional digits" required></span>
+                    </label>
+                    <label>Fictional cardholder name
+                        <input id="demoAlias" placeholder="Alex Campus" minlength="2" maxlength="40" required>
+                    </label>
+                    <div class="demo-fields">
+                        <label>Expiry month<select id="demoMonth" required><option value="">MM</option>
+                            {% for month in range(1, 13) %}<option>{{ '%02d'|format(month) }}</option>{% endfor %}
+                        </select></label>
+                        <label>Expiry year<select id="demoYear" required><option value="">YYYY</option></select></label>
+                        <label>Demo code<input id="demoCode" type="text" inputmode="numeric" pattern="[0-9]{3}" placeholder="3 digits" required></label>
+                    </div>
+                    <small>All fields are required. The demo code stays in your browser and is discarded after registration.</small>
+                </fieldset>
                 <div id="demoCard" hidden>
-                    <div class="demo-card-head"><b>EPIHUB</b><span>Virtual card</span></div>
-                    <span class="demo-chip" aria-hidden="true"></span>
-                    <div class="demo-card-head"><span>•••• 0420</span><b id="demoAvailable"></b></div>
+                    <div class="demo-card-head"><b>EPIHUB</b><span>Unlimited demo funds</span></div>
+                    <div class="demo-card-head"><span class="demo-chip" aria-hidden="true"></span><b id="demoNumber"></b></div>
+                    <div class="demo-card-head"><span id="demoHolder"></span><span id="demoExpiry"></span></div>
                 </div>
                 <div id="demoChoice" hidden>
+                    <button type="button" id="replaceDemo" class="button-plain">Change demo card</button>
                     <div class="transaction-heading">
                         <label for="demoAmount">Top-up amount</label>
                         <output id="demoValue" for="demoAmount"></output>
@@ -128,7 +146,7 @@
                 </div>
                 <div id="demoReview" hidden>
                     <div><span>Top-up</span><b id="demoTotal"></b></div>
-                    <div><span>Card after top-up</span><b id="demoRemaining"></b></div>
+                    <div><span>Current wallet</span><b id="demoBefore"></b></div>
                     <div><span>Wallet after top-up</span><b id="demoAfter"></b></div>
                 </div>
                 <p id="demoStatus" role="status"></p>

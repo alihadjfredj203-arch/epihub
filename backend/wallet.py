@@ -11,7 +11,6 @@ from .security import login_required, require_current_user
 
 bp = Blueprint("wallet", __name__, url_prefix="/wallet")
 PAGE_SIZE = 5
-DEMO_DAILY_MILLIMES = 500_000
 
 
 def campus_today():
@@ -153,47 +152,69 @@ def record():
     return "", 204
 
 
-def demo_available(connection, user_id, day):
-    row = connection.execute(
-        "SELECT available_millimes FROM wallet_demo_cards WHERE user_id = ? AND campus_day = ?",
-        (user_id, day),
+def virtual_card(connection, user_id):
+    return connection.execute(
+        "SELECT demo_number, alias, expiry, revision FROM wallet_virtual_cards WHERE user_id = ?",
+        (user_id,),
     ).fetchone()
-    return row[0] if row else DEMO_DAILY_MILLIMES
 
 
 @bp.get("/demo-card")
 @login_required
 def demo_card():
-    day = campus_today().isoformat()
     user_id = g.user["id"]
     with db() as connection:
         connection.execute("BEGIN")
-        return dict(day=day, available=demo_available(connection, user_id, day),
-                    balance=summary(connection, user_id)["balance"]), 200, {"Cache-Control": "no-store"}
+        card = virtual_card(connection, user_id)
+        return dict(card=dict(card) if card else None, balance=summary(connection, user_id)["balance"],
+                    today=campus_today().isoformat()), 200, {"Cache-Control": "no-store"}
+
+
+@bp.post("/demo-card/register")
+@login_required
+def register_demo_card():
+    number = request.form.get("demo_number", "")
+    alias = request.form.get("alias", "").strip()
+    expiry = request.form.get("expiry", "")
+    today = campus_today()
+    if not re.fullmatch(r"DEMO-[0-9]{8}", number):
+        return {"error": "Use a fictional card ID with eight digits."}, 400
+    if not 2 <= len(alias) <= 40 or not all(c.isalpha() or c in " '-" for c in alias) or not any(c.isalpha() for c in alias):
+        return {"error": "Use a fictional name with letters, spaces, hyphens or apostrophes."}, 400
+    if (not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", expiry)
+            or not today.strftime("%Y-%m") <= expiry <= f"{today.year + 10}-12"):
+        return {"error": "Choose a valid expiry month and year."}, 400
+    with write_transaction() as connection:
+        user_id = require_current_user(connection)["id"]
+        card = virtual_card(connection, user_id)
+        if request.form.get("revision", type=int) != (card["revision"] if card else 0):
+            return {"error": "Your demo card changed. Reopen the simulator."}, 409
+        connection.execute(
+            """INSERT INTO wallet_virtual_cards (user_id, demo_number, alias, expiry) VALUES (?, ?, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET demo_number = excluded.demo_number,
+               alias = excluded.alias, expiry = excluded.expiry, revision = revision + 1""",
+            (user_id, number, alias, expiry),
+        )
+    return "", 204
 
 
 @bp.post("/demo-card")
 @login_required
 def demo_recharge():
     amount = millimes(request.form.get("amount"))
-    if not amount or amount % 1000 or request.form.get("confirm") != "yes":
+    if not 0 < amount <= 500_000 or amount % 1000 or request.form.get("confirm") != "yes":
         abort(400)
     with write_transaction() as connection:
         user_id = require_current_user(connection)["id"]
         day = campus_today().isoformat()
-        available = demo_available(connection, user_id, day)
-        balance = summary(connection, user_id)["balance"]
-        # A successful transfer changes the card balance, invalidating duplicate confirmations.
-        if (request.form.get("day") != day or request.form.get("available", type=int) != available
-                or request.form.get("balance", type=int) != balance):
-            return {"error": "The balances changed. Reopen the simulator to review them."}, 409
-        if amount > available:
-            return {"error": "This amount exceeds the demo card balance."}, 409
-        connection.execute(
-            """INSERT INTO wallet_demo_cards (user_id, campus_day, available_millimes) VALUES (?, ?, ?)
-               ON CONFLICT(user_id) DO UPDATE SET campus_day = excluded.campus_day,
-               available_millimes = excluded.available_millimes""", (user_id, day, available - amount),
-        )
+        card = virtual_card(connection, user_id)
+        if not card or card["expiry"] < day[:7]:
+            return {"error": "Register a valid demo card first."}, 409
+        if (request.form.get("revision", type=int) != card["revision"]
+                or request.form.get("balance", type=int) != summary(connection, user_id)["balance"]):
+            return {"error": "Your wallet or card changed. Reopen the simulator to review it."}, 409
+        # Invalidate the confirmation even if later expenses restore the same balance.
+        connection.execute("UPDATE wallet_virtual_cards SET revision = revision + 1 WHERE user_id = ?", (user_id,))
         connection.execute(
             """INSERT INTO wallet_transactions (user_id, description, amount_millimes, recorded_on)
                VALUES (?, ?, ?, ?)""", (user_id, "Simulated card recharge", amount, day),

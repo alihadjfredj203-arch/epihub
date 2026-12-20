@@ -296,8 +296,78 @@ const demoStatus = element("demoStatus");
 const submitDemo = element("submitDemo");
 const closeDemo = element("closeDemo");
 const demoPresets = element("demoPresets").querySelectorAll("button");
+const demoSetup = element("demoSetup");
 let demoCard;
 let demoRequest;
+
+function showCardSetup() {
+    element("demoTitle").textContent = demoCard.card ? "Replace demo card" : "Register a demo card";
+    element("demoCard").hidden = element("demoChoice").hidden = true;
+    demoSetup.disabled = demoSetup.hidden = false;
+    const year = Number(demoCard.today.slice(0, 4));
+    const years = element("demoYear");
+    years.replaceChildren(new Option("YYYY", ""));
+    for (let i = year; i <= year + 10; i++) years.add(new Option(String(i)));
+    submitDemo.hidden = false;
+    submitDemo.textContent = "Save demo card";
+    demoStatus.textContent = demoCard.card ? "Saving replaces your previous card. Your wallet balance stays the same." : "";
+    element("randomDemo").focus();
+}
+
+element("replaceDemo").addEventListener("click", showCardSetup);
+element("randomDemo").addEventListener("click", () => {
+    const random = max => Math.floor(Math.random() * max);
+    element("demoDigits").value = String(random(100000000)).padStart(8, "0");
+    element("demoAlias").value = ["Alex", "Sam", "Noor", "Lina"][random(4)] + " Campus";
+    element("demoMonth").selectedIndex = 1 + random(12);
+    element("demoYear").selectedIndex = 2 + random(10);
+    element("demoCode").value = String(random(1000)).padStart(3, "0");
+    demoStatus.textContent = "";
+});
+
+async function loadDemoCard() {
+    const {signal} = demoRequest;
+    const response = await fetch(demoForm.action, {signal});
+    if (!response.ok || response.redirected) throw new Error("Could not load the demo card. Refresh and try again.");
+    demoCard = await response.json();
+    const card = demoCard.card;
+    if (!card || card.expiry < demoCard.today.slice(0, 7)) {
+        showCardSetup();
+        if (card) demoStatus.textContent = "Your demo card expired. Register a replacement.";
+        return;
+    }
+    element("demoTitle").textContent = "Simulate a card top-up";
+    element("demoCard").hidden = false;
+    element("demoNumber").textContent = "DEMO ???? " + card.demo_number.slice(-4);
+    element("demoHolder").textContent = card.alias;
+    element("demoExpiry").textContent = "EXP " + card.expiry.slice(5) + "/" + card.expiry.slice(2, 4);
+    demoAmount.value = 50;
+    updateDemoAmount();
+    showDemoStep(false);
+}
+
+async function registerDemoCard() {
+    const fields = {
+        demo_number: "DEMO-" + element("demoDigits").value,
+        alias: element("demoAlias").value.trim(),
+        expiry: element("demoYear").value + "-" + element("demoMonth").value,
+        revision: demoCard.card?.revision ?? 0
+    };
+    element("demoCode").value = "";
+    demoSetup.disabled = submitDemo.disabled = closeDemo.disabled = true;
+    demoStatus.textContent = "Saving demo card?";
+    try {
+        await walletPost(demoForm.dataset.register, fields);
+        demoSetup.hidden = submitDemo.hidden = true;
+        demoForm.reset();
+        await loadDemoCard();
+    } catch (error) {
+        demoSetup.disabled = demoSetup.hidden;
+        demoStatus.textContent = error.message;
+    } finally {
+        submitDemo.disabled = closeDemo.disabled = false;
+    }
+}
 
 function updateDemoAmount() {
     const label = `${demoAmount.value} TND`;
@@ -316,10 +386,10 @@ function showDemoStep(review) {
     submitDemo.hidden = false;
     submitDemo.textContent = review ? "Confirm top-up" : "Review top-up";
     demoStatus.textContent = review ? "This adds a simulated recharge to your transaction history."
-        : "Demo funds reset to 500 TND at midnight, campus time.";
+        : "Top up as often as you like, up to 500 TND each time.";
     if (review) {
         element("demoTotal").textContent = element("demoValue").value;
-        element("demoRemaining").textContent = money.format(demoCard.available / 1000 - demoAmount.valueAsNumber);
+        element("demoBefore").textContent = money.format(demoCard.balance / 1000);
         element("demoAfter").textContent = money.format(demoCard.balance / 1000 + demoAmount.valueAsNumber);
         element("editDemo").focus();
     } else {
@@ -330,27 +400,17 @@ function showDemoStep(review) {
 element("openDemo").addEventListener("click", async () => {
     demoRequest = new AbortController();
     const {signal} = demoRequest;
+    demoForm.reset();
+    demoSetup.hidden = demoSetup.disabled = true;
+    element("demoTitle").textContent = "Simulate a card top-up";
     for (const id of ["demoCard", "demoChoice", "demoReview", "editDemo", "submitDemo"]) element(id).hidden = true;
     closeDemo.textContent = "Cancel";
-    demoStatus.textContent = "Loading your demo card…";
+    demoStatus.textContent = "Loading your demo card?";
     demoDialog.showModal();
     try {
-        const response = await fetch(demoForm.action, {signal});
-        if (!response.ok || response.redirected) throw new Error();
-        demoCard = await response.json();
-        element("demoCard").hidden = false;
-        element("demoAvailable").textContent = money.format(demoCard.available / 1000);
-        if (!demoCard.available) {
-            closeDemo.textContent = "Close";
-            demoStatus.textContent = "Your demo card is empty. It refills at midnight, campus time.";
-            return;
-        }
-        demoAmount.max = demoCard.available / 1000;
-        demoAmount.value = Math.min(50, Number(demoAmount.max));
-        updateDemoAmount();
-        showDemoStep(false);
+        await loadDemoCard();
     } catch (error) {
-        if (!signal.aborted) demoStatus.textContent = "Could not load your demo card. Refresh and try again.";
+        if (!signal.aborted) demoStatus.textContent = error.message;
     }
 });
 demoAmount.addEventListener("input", updateDemoAmount);
@@ -362,13 +422,17 @@ for (const button of demoPresets) {
 }
 element("editDemo").addEventListener("click", () => showDemoStep(false));
 closeDemo.addEventListener("click", () => demoDialog.close());
-demoDialog.addEventListener("close", () => demoRequest.abort());
+demoDialog.addEventListener("close", () => {
+    demoRequest.abort();
+    demoForm.reset();
+});
 demoDialog.addEventListener("cancel", event => {
     if (submitDemo.disabled) event.preventDefault();
 });
 demoForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (submitDemo.hidden || submitDemo.disabled) return;
+    if (!demoSetup.hidden) return registerDemoCard();
     if (element("demoReview").hidden) {
         showDemoStep(true);
         return;
@@ -378,8 +442,9 @@ demoForm.addEventListener("submit", async event => {
     element("editDemo").hidden = true;
     demoStatus.textContent = "Recording simulated top-up…";
     try {
-        await walletPost(demoForm.action, {...demoCard, amount, confirm: "yes"});
-        element("demoAvailable").textContent = element("demoRemaining").textContent;
+        await walletPost(demoForm.action, {
+            revision: demoCard.card.revision, balance: demoCard.balance, amount, confirm: "yes"
+        });
         element("demoReview").hidden = true;
         demoStatus.textContent = `Added ${amount} TND to your tracked wallet. No real money moved.`;
         clearFeedback.hidden = true;
