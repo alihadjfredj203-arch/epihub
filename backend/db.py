@@ -29,6 +29,14 @@ def init_db():
     connection = db()
     connection.execute("PRAGMA journal_mode = WAL")
     connection.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+    # Upgrade the original single-card layout once, without changing wallet records.
+    with write_transaction() as connection:
+        if connection.execute("PRAGMA table_info(wallet_virtual_cards)").fetchone():
+            connection.execute(
+                """INSERT INTO wallet_saved_cards (user_id, demo_number, alias, expiry, revision)
+                   SELECT user_id, demo_number, alias, expiry, revision FROM wallet_virtual_cards"""
+            )
+            connection.execute("DROP TABLE wallet_virtual_cards")
 
 
 @contextmanager

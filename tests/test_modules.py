@@ -265,8 +265,8 @@ class ModuleTests(unittest.TestCase):
         url = "/wallet/demo-card"
         register = url + "/register"
         history = "/wallet/transactions"
-        self.assertIsNone(alice.get(url).get_json()["card"])
-        fields = dict(revision=0, balance=0, amount=500, confirm="yes")
+        self.assertEqual(alice.get(url).get_json()["cards"], [])
+        fields = dict(card_id=1, revision=0, balance=0, amount=500, confirm="yes")
         self.assertEqual(self.post(alice, url, **fields).status_code, 409)
         card = dict(demo_number="DEMO-12345678", alias="Alex Campus", expiry="2028-01", revision=0)
         self.assertEqual(alice.post(register, data=card).status_code, 403)
@@ -274,8 +274,10 @@ class ModuleTests(unittest.TestCase):
                         dict(expiry="2027-13")]:
             self.assertEqual(self.post(alice, register, **(card | invalid)).status_code, 400)
         self.assertEqual(self.post(alice, register, **card).status_code, 204)
-        self.assertEqual(alice.get(url).get_json()["card"], dict(card, revision=1))
-        self.assertIsNone(bob.get(url).get_json()["card"])
+        card["id"] = alice.get(url).get_json()["cards"][0]["id"]
+        fields["card_id"] = card["id"]
+        self.assertEqual(alice.get(url).get_json()["cards"], [dict(card, revision=1)])
+        self.assertEqual(bob.get(url).get_json()["cards"], [])
         fields["revision"] = 1
         self.assertEqual(alice.post(url, data=fields).status_code, 403)
         self.assertEqual(self.post(alice, url, **dict(fields, confirm="no")).status_code, 400)
@@ -292,12 +294,52 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(result["summary"]["recharges"], 1500000)
         self.assertEqual([row["description"] for row in result["transactions"]], ["Card top-up"] * 3)
         self.assertEqual(self.post(alice, history + "/clear", confirm="delete", count=3).status_code, 204)
-        self.assertEqual(alice.get(url).get_json()["card"], dict(card, revision=4))
+        self.assertEqual(alice.get(url).get_json()["cards"], [dict(card, revision=4)])
         today.return_value = date(2028, 2, 1)
         self.assertEqual(self.post(alice, url, **dict(fields, revision=4, balance=1500000)).status_code, 409)
         replacement = dict(card, revision=4, expiry="2030-02", alias="Sam Campus")
-        self.assertEqual(self.post(alice, register, **replacement).status_code, 204)
-        self.assertEqual(alice.get(url).get_json()["card"], dict(replacement, revision=5))
+        self.assertEqual(self.post(alice, register, card_id=card["id"], **replacement).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["cards"], [dict(replacement, revision=5)])
+
+    def test_saved_card_management(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        url = "/wallet/demo-card"
+        register, delete = url + "/register", url + "/delete"
+        card = dict(demo_number="DEMO-12345678", alias="Alex Campus", expiry=f"{date.today().year + 2}-12")
+        self.assertEqual(self.post(alice, register, **card).status_code, 204)
+        self.assertEqual(self.post(alice, register, **card).status_code, 409)
+        self.assertEqual(self.post(bob, register, **card).status_code, 204)
+        self.assertEqual(self.post(alice, register, **dict(card, demo_number="DEMO-87654321")).status_code, 204)
+        second, first = alice.get(url).get_json()["cards"]
+        target = dict(card_id=first["id"], revision=1)
+        self.assertEqual(self.post(bob, url, **target, balance=0, amount=25, confirm="yes").status_code, 409)
+        self.assertEqual(self.post(alice, url, **target, balance=0, amount=25, confirm="yes").status_code, 204)
+        history = alice.get("/wallet/transactions").get_json()
+        self.assertEqual(self.post(alice, delete, **target, confirm="delete").status_code, 409)
+        target["revision"] = 2
+        self.assertEqual(self.post(alice, delete, **target).status_code, 400)
+        target["confirm"] = "delete"
+        self.assertEqual(alice.post(delete, data=target).status_code, 403)
+        self.assertEqual(self.post(bob, delete, **target).status_code, 409)
+        self.assertEqual(self.post(alice, delete, **target).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["cards"], [second])
+        self.assertEqual(self.post(alice, delete, card_id=second["id"], revision=1, confirm="delete").status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["cards"], [])
+        self.assertEqual(len(bob.get(url).get_json()["cards"]), 1)
+        self.assertEqual(alice.get("/wallet/transactions").get_json(), history)
+
+    def test_existing_card_upgrade(self):
+        alice = self.student("alice")
+        with self.app.app_context():
+            with db() as connection:
+                connection.execute("""CREATE TABLE wallet_virtual_cards AS SELECT id AS user_id,
+                    'DEMO-12345678' AS demo_number, 'Alex' AS alias, '2030-12' AS expiry, 3 AS revision
+                    FROM users WHERE email = ?""", ("alice@example.com",))
+            init_db()
+            init_db()
+        cards = alice.get("/wallet/demo-card").get_json()["cards"]
+        self.assertEqual(len(cards), 1)
+        self.assertEqual((cards[0]["demo_number"], cards[0]["revision"]), ("DEMO-12345678", 3))
 
     def test_clear_wallet_history(self):
         alice = self.student("alice")

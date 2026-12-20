@@ -300,9 +300,17 @@ const demoSetup = element("demoSetup");
 let demoCard;
 let demoRequest;
 
-function showCardSetup() {
+const savedCards = element("savedCards");
+const deleteCardDialog = element("deleteCardDialog");
+let editingCard;
+
+function showCardSetup(edit = false) {
+    editingCard = edit ? demoCard.card : null;
+    element("cardPicker").hidden = element("cardActions").hidden = true;
+    element("editDemo").hidden = !demoCard.cards.length;
+    demoForm.reset();
     element("demoNote").hidden = false;
-    element("demoTitle").textContent = demoCard.card ? "Replace virtual card" : "Add a virtual card";
+    element("demoTitle").textContent = edit ? "Edit card" : "Add a card";
     element("demoCard").hidden = element("demoChoice").hidden = true;
     demoSetup.disabled = demoSetup.hidden = false;
     const year = Number(demoCard.today.slice(0, 4));
@@ -311,11 +319,18 @@ function showCardSetup() {
     for (let i = year; i <= year + 10; i++) years.add(new Option(String(i)));
     submitDemo.hidden = false;
     submitDemo.textContent = "Save card";
-    demoStatus.textContent = demoCard.card ? "Saving replaces your previous card. Your wallet balance stays the same." : "";
+    demoStatus.textContent = "";
+    if (edit) {
+        element("demoDigits").value = editingCard.demo_number.slice(5);
+        element("demoAlias").value = editingCard.alias;
+        element("demoMonth").value = editingCard.expiry.slice(5);
+        years.value = editingCard.expiry.slice(0, 4);
+    }
     element("randomDemo").focus();
 }
 
-element("replaceDemo").addEventListener("click", showCardSetup);
+element("addCard").addEventListener("click", () => showCardSetup());
+element("replaceDemo").addEventListener("click", () => showCardSetup(true));
 element("randomDemo").addEventListener("click", () => {
     const random = max => Math.floor(Math.random() * max);
     element("demoDigits").value = String(random(100000000)).padStart(8, "0");
@@ -326,17 +341,29 @@ element("randomDemo").addEventListener("click", () => {
     demoStatus.textContent = "";
 });
 
-async function loadDemoCard() {
+function cardLabel(card) {
+    return card.alias + " ???? " + card.demo_number.slice(-4);
+}
+
+async function loadDemoCard(preferredNumber) {
     const {signal} = demoRequest;
     const response = await fetch(demoForm.action, {signal});
-    if (!response.ok || response.redirected) throw new Error("Could not load your card. Refresh and try again.");
+    if (!response.ok || response.redirected) throw new Error("Could not load your cards. Refresh and try again.");
     demoCard = await response.json();
-    const card = demoCard.card;
-    if (!card || card.expiry < demoCard.today.slice(0, 7)) {
-        showCardSetup();
-        if (card) demoStatus.textContent = "Your virtual card expired. Register a replacement.";
-        return;
-    }
+    const {cards, today} = demoCard;
+    savedCards.replaceChildren(...cards.map(card => new Option(
+        cardLabel(card) + (card.expiry < today.slice(0, 7) ? " (expired)" : ""), card.id
+    )));
+    if (!cards.length) return showCardSetup();
+    const preferred = cards.find(card => card.demo_number === preferredNumber)
+        || cards.find(card => card.expiry >= today.slice(0, 7)) || cards[0];
+    selectCard(preferred);
+}
+
+function selectCard(card) {
+    demoCard.card = card;
+    savedCards.value = card.id;
+    demoSetup.hidden = demoSetup.disabled = true;
     element("demoNote").hidden = true;
     element("demoTitle").textContent = "Top up wallet";
     element("demoCard").hidden = false;
@@ -348,22 +375,49 @@ async function loadDemoCard() {
     showDemoStep(false);
 }
 
+savedCards.addEventListener("change", () => selectCard(demoCard.cards[savedCards.selectedIndex]));
+element("deleteCard").addEventListener("click", () => {
+    element("deleteCardName").textContent = cardLabel(demoCard.card);
+    deleteCardDialog.showModal();
+});
+element("cancelDeleteCard").addEventListener("click", () => deleteCardDialog.close());
+element("confirmDeleteCard").addEventListener("click", async event => {
+    const {id, revision} = demoCard.card;
+    deleteCardDialog.close();
+    element("cardActions").hidden = element("cardPicker").hidden = true;
+    element("demoChoice").hidden = submitDemo.hidden = true;
+    closeDemo.disabled = submitDemo.disabled = true;
+    demoStatus.textContent = "Deleting card?";
+    try {
+        await walletPost(event.currentTarget.dataset.url, {card_id: id, revision, confirm: "delete"});
+        element("demoCard").hidden = true;
+        await loadDemoCard();
+        demoStatus.textContent = "Card deleted. " + demoStatus.textContent;
+    } catch (error) {
+        demoStatus.textContent = error.message;
+    } finally {
+        closeDemo.disabled = submitDemo.disabled = false;
+    }
+});
+
 async function registerDemoCard() {
     const fields = {
         demo_number: "DEMO-" + element("demoDigits").value,
         alias: element("demoAlias").value.trim(),
         expiry: element("demoYear").value + "-" + element("demoMonth").value,
-        revision: demoCard.card?.revision ?? 0
+        ...(editingCard ? {card_id: editingCard.id, revision: editingCard.revision} : {})
     };
     element("demoCode").value = "";
     demoSetup.disabled = submitDemo.disabled = closeDemo.disabled = true;
+    element("editDemo").hidden = true;
     demoStatus.textContent = "Saving card...";
     try {
         await walletPost(demoForm.dataset.register, fields);
         demoSetup.hidden = submitDemo.hidden = true;
         demoForm.reset();
-        await loadDemoCard();
+        await loadDemoCard(fields.demo_number);
     } catch (error) {
+        element("editDemo").hidden = demoSetup.hidden || !demoCard.cards.length;
         demoSetup.disabled = demoSetup.hidden;
         demoStatus.textContent = error.message;
     } finally {
@@ -382,6 +436,13 @@ function updateDemoAmount() {
 }
 
 function showDemoStep(review) {
+    element("cardActions").hidden = review;
+    element("cardPicker").hidden = review || demoCard.cards.length < 2;
+    if (demoCard.card.expiry < demoCard.today.slice(0, 7)) {
+        element("demoChoice").hidden = submitDemo.hidden = element("editDemo").hidden = true;
+        demoStatus.textContent = "This card has expired. Edit it or choose another card.";
+        return;
+    }
     element("demoChoice").hidden = review;
     element("demoReview").hidden = !review;
     element("editDemo").hidden = !review;
@@ -406,7 +467,7 @@ element("openDemo").addEventListener("click", async () => {
     demoSetup.hidden = demoSetup.disabled = true;
     element("demoNote").hidden = true;
     element("demoTitle").textContent = "Top up wallet";
-    for (const id of ["demoCard", "demoChoice", "demoReview", "editDemo", "submitDemo"]) element(id).hidden = true;
+    for (const id of ["cardActions", "cardPicker", "demoCard", "demoChoice", "demoReview", "editDemo", "submitDemo"]) element(id).hidden = true;
     closeDemo.textContent = "Cancel";
     demoStatus.textContent = "Loading your card...";
     demoDialog.showModal();
@@ -423,7 +484,11 @@ for (const button of demoPresets) {
         updateDemoAmount();
     });
 }
-element("editDemo").addEventListener("click", () => showDemoStep(false));
+element("editDemo").addEventListener("click", () => {
+    if (demoSetup.hidden) return showDemoStep(false);
+    demoForm.reset();
+    selectCard(demoCard.card);
+});
 closeDemo.addEventListener("click", () => demoDialog.close());
 demoDialog.addEventListener("close", () => {
     demoRequest.abort();
@@ -446,7 +511,7 @@ demoForm.addEventListener("submit", async event => {
     demoStatus.textContent = "Updating wallet…";
     try {
         await walletPost(demoForm.action, {
-            revision: demoCard.card.revision, balance: demoCard.balance, amount, confirm: "yes"
+            card_id: demoCard.card.id, revision: demoCard.card.revision, balance: demoCard.balance, amount, confirm: "yes"
         });
         element("demoReview").hidden = true;
         demoStatus.textContent = `Added ${amount} TND to your Campus Wallet.`;

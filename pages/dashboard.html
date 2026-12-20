@@ -126,13 +126,18 @@
                     </div>
                     <small>All fields are required. The code is never saved.</small>
                 </fieldset>
+                <label id="cardPicker" hidden>Saved cards<select id="savedCards"></select></label>
                 <div id="demoCard" hidden>
                     <div class="demo-card-head"><b>EPIHUB</b></div>
                     <div class="demo-card-head"><span class="demo-chip" aria-hidden="true"></span><b id="demoNumber"></b></div>
                     <div class="demo-card-head"><span id="demoHolder"></span><span id="demoExpiry"></span></div>
                 </div>
+                <div class="actions" id="cardActions" hidden>
+                    <button type="button" id="addCard" class="button-outline">+ Add card</button>
+                    <button type="button" id="replaceDemo" class="button-plain">Edit</button>
+                    <button type="button" id="deleteCard" class="button-plain">Delete card</button>
+                </div>
                 <div id="demoChoice" hidden>
-                    <button type="button" id="replaceDemo" class="button-plain">Change card</button>
                     <div class="transaction-heading">
                         <label for="demoAmount">Top-up amount</label>
                         <output id="demoValue" for="demoAmount"></output>
@@ -156,6 +161,14 @@
                     <button type="submit" id="submitDemo" hidden>Review top-up</button>
                 </div>
             </form>
+        </dialog>
+        <dialog id="deleteCardDialog" class="search-dialog" aria-labelledby="deleteCardTitle" aria-describedby="deleteCardDetails">
+            <h3 id="deleteCardTitle">Delete this card?</h3>
+            <p id="deleteCardDetails">Are you sure you want to delete <strong id="deleteCardName"></strong> from your saved cards? Your wallet balance and transaction history will stay the same.</p>
+            <div class="actions">
+                <button type="button" class="button-outline" id="cancelDeleteCard" autofocus>Cancel</button>
+                <button type="button" id="confirmDeleteCard" data-url="{{ url_for('wallet.delete_demo_card') }}">Delete card</button>
+            </div>
         </dialog>
         <article class="panel wallet-history">
             <div class="section-head">

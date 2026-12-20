@@ -154,11 +154,17 @@ def record():
     return "", 204
 
 
-def virtual_card(connection, user_id):
-    return connection.execute(
-        "SELECT demo_number, alias, expiry, revision FROM wallet_virtual_cards WHERE user_id = ?",
-        (user_id,),
+def selected_card(connection, user_id):
+    card_id = request.form.get("card_id", "")
+    if not re.fullmatch(r"[1-9][0-9]{0,17}", card_id):
+        abort(400)
+    card = connection.execute(
+        "SELECT id, expiry, revision FROM wallet_saved_cards WHERE user_id = ? AND id = ?",
+        (user_id, int(card_id)),
     ).fetchone()
+    if not card or card["revision"] != request.form.get("revision", type=int):
+        abort(409, "Card changed or unavailable. Reopen the wallet.")
+    return card
 
 
 @bp.get("/demo-card")
@@ -167,8 +173,11 @@ def demo_card():
     user_id = g.user["id"]
     with db() as connection:
         connection.execute("BEGIN")
-        card = virtual_card(connection, user_id)
-        return dict(card=dict(card) if card else None, balance=summary(connection, user_id)["balance"],
+        cards = connection.execute(
+            "SELECT id, demo_number, alias, expiry, revision FROM wallet_saved_cards WHERE user_id = ? ORDER BY id DESC",
+            (user_id,),
+        ).fetchall()
+        return dict(cards=[dict(card) for card in cards], balance=summary(connection, user_id)["balance"],
                     today=campus_today().isoformat()), 200, {"Cache-Control": "no-store"}
 
 
@@ -188,15 +197,34 @@ def register_demo_card():
         return {"error": "Choose a valid expiry month and year."}, 400
     with write_transaction() as connection:
         user_id = require_current_user(connection)["id"]
-        card = virtual_card(connection, user_id)
-        if request.form.get("revision", type=int) != (card["revision"] if card else 0):
-            return {"error": "Your card changed. Reopen the top-up window."}, 409
-        connection.execute(
-            """INSERT INTO wallet_virtual_cards (user_id, demo_number, alias, expiry) VALUES (?, ?, ?, ?)
-               ON CONFLICT(user_id) DO UPDATE SET demo_number = excluded.demo_number,
-               alias = excluded.alias, expiry = excluded.expiry, revision = revision + 1""",
-            (user_id, number, alias, expiry),
-        )
+        card = selected_card(connection, user_id) if "card_id" in request.form else None
+        if connection.execute(
+            "SELECT 1 FROM wallet_saved_cards WHERE user_id = ? AND demo_number = ? AND id != ?",
+            (user_id, number, card["id"] if card else 0),
+        ).fetchone():
+            return {"error": "This card is already saved."}, 409
+        if card:
+            connection.execute(
+                """UPDATE wallet_saved_cards SET demo_number = ?, alias = ?, expiry = ?, revision = revision + 1
+                   WHERE user_id = ? AND id = ?""", (number, alias, expiry, user_id, card["id"]),
+            )
+        else:
+            connection.execute(
+                "INSERT INTO wallet_saved_cards (user_id, demo_number, alias, expiry) VALUES (?, ?, ?, ?)",
+                (user_id, number, alias, expiry),
+            )
+    return "", 204
+
+
+@bp.post("/demo-card/delete")
+@login_required
+def delete_demo_card():
+    if request.form.get("confirm") != "delete":
+        abort(400)
+    with write_transaction() as connection:
+        user_id = require_current_user(connection)["id"]
+        card = selected_card(connection, user_id)
+        connection.execute("DELETE FROM wallet_saved_cards WHERE user_id = ? AND id = ?", (user_id, card["id"]))
     return "", 204
 
 
@@ -209,14 +237,14 @@ def demo_recharge():
     with write_transaction() as connection:
         user_id = require_current_user(connection)["id"]
         day = campus_today().isoformat()
-        card = virtual_card(connection, user_id)
-        if not card or card["expiry"] < day[:7]:
+        card = selected_card(connection, user_id)
+        if card["expiry"] < day[:7]:
             return {"error": "Add a valid virtual card first."}, 409
-        if (request.form.get("revision", type=int) != card["revision"]
-                or request.form.get("balance", type=int) != summary(connection, user_id)["balance"]):
+        if request.form.get("balance", type=int) != summary(connection, user_id)["balance"]:
             return {"error": "Your wallet or card changed. Reopen the top-up window to review it."}, 409
         # Invalidate the confirmation even if later expenses restore the same balance.
-        connection.execute("UPDATE wallet_virtual_cards SET revision = revision + 1 WHERE user_id = ?", (user_id,))
+        connection.execute("UPDATE wallet_saved_cards SET revision = revision + 1 WHERE user_id = ? AND id = ?",
+                           (user_id, card["id"]))
         connection.execute(
             """INSERT INTO wallet_transactions (user_id, description, amount_millimes, recorded_on)
                VALUES (?, ?, ?, ?)""", (user_id, "Card top-up", amount, day),

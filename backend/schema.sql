@@ -259,12 +259,14 @@ CREATE TABLE IF NOT EXISTS calendar_migrations (
 CREATE UNIQUE INDEX IF NOT EXISTS imported_slot ON calendar_events(user_id, day, start, lower(subject), kind)
     WHERE batch IS NOT NULL;
 
-CREATE TABLE IF NOT EXISTS wallet_virtual_cards (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS wallet_saved_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     demo_number TEXT NOT NULL CHECK(length(demo_number) = 13 AND substr(demo_number, 1, 5) = 'DEMO-'),
     alias TEXT NOT NULL,
     expiry TEXT NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 1
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(user_id, demo_number)
 );
 
 CREATE TABLE IF NOT EXISTS wallet_transactions (
