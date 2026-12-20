@@ -529,6 +529,50 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Account deleted.", staff.get(inbox).data)
         self.assertNotIn(b"Account deleted.", second.get(inbox).data)
 
+    def test_super_admin_privacy_and_admin_deletion_boundaries(self):
+        # A promoted account still has a registration, unlike a newly bootstrapped owner.
+        self.register(OWNER, approved=False, first_name="Campus", last_name="Owner")
+        with patch("backend.bootstrap.getpass.getpass", return_value=PASSWORD):
+            result = self.app.test_cli_runner().invoke(
+                args=["init-super-admin", "--existing"], input=OWNER + "\n",
+            )
+        self.assertEqual(result.exit_code, 0, result.output)
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        token = self.token("/admin", owner)
+        owner_path = f"/users/{self.row(OWNER)['id']}"
+        for name in ("staff", "second"):
+            email = name + "@example.org"
+            self.register(email, approved=False)
+            self.assertEqual(self.post("/users/admins", token, owner, name="Sam River",
+                                       email=email, student_id=name + "1234").status_code, 303)
+        peer = f"/users/{self.row('second@example.org')['id']}"
+        self.login("staff@example.org", portal="admin")
+        key = self.token("/admin")
+        self.assertEqual(self.post("/admin/students", token, owner, first_name="Campus", last_name="Owner",
+                                   email=OWNER, student_id="OWN-987").status_code, 303)
+        self.assertIn(b"XXXX987", owner.get("/admin/students").data)
+        self.assertEqual(self.post("/admin/students/1/remove", key).status_code, 404)
+        self.assertEqual(self.client.get(owner_path).status_code, 403)
+        self.assertEqual(self.client.get("/admin/notifications/count").json["new_accounts"], 2)
+        for page in ("/admin", "/users", "/users?view=admins", "/admin/students", "/admin/notifications"):
+            response = self.client.get(page)
+            self.assertEqual(response.status_code, 200)
+            for private in (OWNER.encode(), b"XXXX987", b"Campus Owner", b"Delete admin"):
+                self.assertNotIn(private, response.data)
+        for path, email, role in [(owner_path, OWNER, "SUPER_ADMIN"), (peer, "second@example.org", "ADMIN")]:
+            self.assertEqual(self.post(path + "/delete", key, email=email, role=role).status_code, 403)
+            self.assertEqual(self.post(path + "/request-deletion", key).status_code, 403)
+            self.assertEqual(self.post(path, key, role="USER", status="DISABLED").status_code, 403)
+            self.assertEqual(self.row(email)["role"], role)
+        self.assertIn(b"Delete admin", owner.get("/users?view=admins").data)
+        self.assertIn(b"Delete admin", owner.get(peer).data)
+        self.assertNotIn(b"Delete admin", self.client.get(peer).data)
+        self.assertIn(OWNER.encode(), owner.get(owner_path).data)
+        self.assertEqual(self.post(peer + "/delete", token, owner, email="second@example.org",
+                                   role="ADMIN").status_code, 303)
+        self.assertIsNone(self.row("second@example.org"))
+
     def test_admin_removal_and_stale_deletion_requests(self):
         self.bootstrap()
         self.register()

@@ -11,7 +11,11 @@ from .security import (login_required, profile_encryption, profile_student_id, r
 bp = Blueprint("users", __name__)
 
 UNREAD_REGISTRATIONS = """ FROM registrations r JOIN users u ON u.id = r.user_id
-    WHERE NOT EXISTS (SELECT 1 FROM registration_reads rr WHERE rr.user_id = r.user_id AND rr.admin_id = ?)"""
+    WHERE u.role != 'SUPER_ADMIN' AND NOT EXISTS
+    (SELECT 1 FROM registration_reads rr WHERE rr.user_id = r.user_id AND rr.admin_id = ?)"""
+
+VISIBLE_STUDENT = """(? OR NOT EXISTS (
+    SELECT 1 FROM users u WHERE u.email = student_directory.email AND u.role = 'SUPER_ADMIN'))"""
 
 
 @bp.app_context_processor
@@ -22,10 +26,13 @@ def admin_badge():
         count = db().execute("SELECT COUNT(*) FROM deletion_requests WHERE state = 'pending'").fetchone()[0]
     else:
         count = db().execute(
-            "SELECT COUNT(*) FROM deletion_requests WHERE requester_id = ? AND decided_at IS NOT NULL AND read_at IS NULL",
+            """SELECT COUNT(*) FROM deletion_requests d LEFT JOIN users t ON t.id=d.target_id
+               WHERE d.requester_id=? AND d.decided_at IS NOT NULL AND d.read_at IS NULL
+               AND (t.role IS NULL OR t.role != 'SUPER_ADMIN')""",
             (g.user["id"],),
         ).fetchone()[0]
-    pending = db().execute("SELECT COUNT(*) FROM no_id_requests WHERE declined_at IS NULL").fetchone()[0]
+    pending = db().execute("""SELECT COUNT(*) FROM no_id_requests r JOIN users u ON u.id=r.user_id
+                              WHERE r.declined_at IS NULL AND u.role='USER'""").fetchone()[0]
     chat = db().execute(
         """SELECT COUNT(*) FROM admin_messages WHERE sender_id <> ?
            AND id > COALESCE((SELECT last_id FROM admin_chat_reads WHERE user_id = ?), 0)""",
@@ -200,6 +207,7 @@ def index():
 
 
 def directory(view):
+    owner = g.user["role"] == "SUPER_ADMIN"
     after = request.args.get("after", 0, type=int)
     if not 0 <= after <= 2**63 - 1:
         abort(400)
@@ -210,12 +218,15 @@ def directory(view):
                   COUNT(*) FILTER (WHERE role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL
                                    AND nreq.declined_at IS NULL) AS pending
            FROM users LEFT JOIN login_access a ON users.id = a.user_id
-           LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
+           LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id
+           WHERE ? OR users.role != 'SUPER_ADMIN'""", (owner,)
     ).fetchone()
     rows = db().execute(
-        MANAGEMENT_QUERY + " WHERE users.id > ?" + conditions[view] + " ORDER BY users.id LIMIT 51", (after,),
+        MANAGEMENT_QUERY + " WHERE users.id > ? AND (? OR users.role != 'SUPER_ADMIN')"
+        + conditions[view] + " ORDER BY users.id LIMIT 51", (after, owner),
     ).fetchall()
-    has_entries = db().execute("SELECT 1 FROM student_directory LIMIT 1").fetchone() is not None
+    has_entries = db().execute("SELECT 1 FROM student_directory WHERE " + VISIBLE_STUDENT + " LIMIT 1",
+                               (owner,)).fetchone() is not None
     return render_template("users.html", has_entries=has_entries, users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
                            can_approve=can_approve_without_id(db(), g.user))
 
@@ -226,6 +237,8 @@ def managed_user(connection, user_id):
     user = connection.execute(MANAGEMENT_QUERY + " WHERE users.id = ?", (user_id,)).fetchone()
     if user is None:
         abort(404)
+    if user["role"] == "SUPER_ADMIN" and g.user["role"] != "SUPER_ADMIN":
+        abort(403)
     return user
 
 
@@ -263,8 +276,9 @@ def students():
         if not 1 <= page <= 2**31:
             abort(400)
         rows = db().execute(
-            """SELECT id, first_name, last_name, email, masked_id FROM student_directory
-               ORDER BY id DESC LIMIT 51 OFFSET ?""", ((page - 1) * 50,),
+            "SELECT id, first_name, last_name, email, masked_id FROM student_directory WHERE "
+            + VISIBLE_STUDENT + " ORDER BY id DESC LIMIT 51 OFFSET ?",
+            (g.user["role"] == "SUPER_ADMIN", (page - 1) * 50),
         ).fetchall()
         return render_template("students.html", students=rows[:50], more=len(rows) > 50, page=page, view="all")
     try:
@@ -303,8 +317,9 @@ def remove_student_entry(entry_id):
     if entry_id >= 2**63:
         abort(404)
     with write_transaction() as connection:
-        admin_actor(connection)
-        if not connection.execute("DELETE FROM student_directory WHERE id = ?", (entry_id,)).rowcount:
+        actor = admin_actor(connection)
+        if not connection.execute("DELETE FROM student_directory WHERE id = ? AND " + VISIBLE_STUDENT,
+                                  (entry_id, actor["role"] == "SUPER_ADMIN")).rowcount:
             abort(404)
     return redirect(url_for("users.students", saved=1), code=303)
 
@@ -443,7 +458,7 @@ def inbox():
         """SELECT d.*, r.first_name, r.last_name, t.email AS target_email
            FROM deletion_requests d JOIN users r ON r.id = d.requester_id
            LEFT JOIN users t ON t.id = d.target_id
-           WHERE ? OR d.requester_id = ?
+           WHERE ? OR (d.requester_id = ? AND (t.role IS NULL OR t.role != 'SUPER_ADMIN'))
            ORDER BY CASE WHEN ? THEN d.state = 'pending' ELSE d.decided_at IS NOT NULL AND d.read_at IS NULL END DESC,
                     COALESCE(d.decided_at,d.created_at) DESC, d.id DESC LIMIT 26 OFFSET ?""",
         (owner, g.user["id"], owner, (page - 1) * 25),
@@ -451,7 +466,7 @@ def inbox():
     requests = db().execute(
         """SELECT r.id AS request_id, r.created_at, u.first_name, u.last_name, u.email
            FROM no_id_requests r JOIN users u ON u.id = r.user_id
-           WHERE r.declined_at IS NULL ORDER BY r.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
+           WHERE r.declined_at IS NULL AND u.role='USER' ORDER BY r.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
     ).fetchall()
     registrations = db().execute(
         """SELECT u.id, u.first_name, u.last_name, u.email, u.created_at, u.role, u.status,
@@ -482,7 +497,8 @@ def read_registration(user_id):
         actor = admin_actor(connection)
         connection.execute(
             """INSERT OR IGNORE INTO registration_reads(admin_id, user_id)
-               SELECT ?, user_id FROM registrations WHERE user_id = ?""", (actor["id"], user_id),
+               SELECT ?, r.user_id FROM registrations r JOIN users u ON u.id=r.user_id
+               WHERE r.user_id = ? AND u.role!='SUPER_ADMIN'""", (actor["id"], user_id),
         )
     return redirect(url_for("users.inbox"), code=303)
 

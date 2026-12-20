@@ -5,7 +5,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="email" value="{{ account.email }}">
     <input type="hidden" name="role" value="{{ account.role }}">
-    <button class="button-outline delete-account">{{ tr('Delete user') }}</button>
+    <button class="button-outline delete-account">{{ tr('Delete admin' if account.role == 'ADMIN' else 'Delete user') }}</button>
 </form>
 {% elif g.user.role == 'ADMIN' and account.role == 'USER' %}
 <form method="post" action="{{ url_for('users.request_deletion', user_id=account.id) }}"
