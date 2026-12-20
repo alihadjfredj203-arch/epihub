@@ -5,6 +5,12 @@
 <section class="account-card account-card-wide">
     <h2>{{ tr('Admin notifications') }}</h2>
     {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
+    {% if reports %}
+    <article class="admin-alert">
+        <h3>{{ tr('Reported Community posts and comments') }} · {{ reports }}</h3>
+        <a class="button" href="{{ url_for('moderation.index') }}">{{ tr('Review reports') }}</a>
+    </article>
+    {% endif %}
     {% if access_requests %}
     <h3>{{ tr('No ID requests') }} · {{ no_id_pending }}</h3>
     {% for item in access_requests %}

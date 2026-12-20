@@ -335,6 +335,25 @@ CREATE TABLE IF NOT EXISTS content_reports (
 CREATE UNIQUE INDEX IF NOT EXISTS open_report ON content_reports(reporter,publication,ifnull(comment,0))
     WHERE resolved_by IS NULL;
 CREATE INDEX IF NOT EXISTS report_queue ON content_reports(resolved_by,publication);
+CREATE TABLE IF NOT EXISTS community_acceptances (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    accepted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS community_hidden (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    comment INTEGER,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(comment,publication) REFERENCES feed_comments(id,publication) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS hidden_target ON community_hidden(publication,ifnull(comment,0));
+CREATE VIEW IF NOT EXISTS community_posts AS
+    SELECT p.* FROM publications p WHERE p.section='community'
+    AND NOT EXISTS (SELECT 1 FROM community_hidden h WHERE h.publication=p.id AND h.comment IS NULL);
+CREATE VIEW IF NOT EXISTS community_comments AS
+    SELECT c.* FROM feed_comments c
+    WHERE NOT EXISTS (SELECT 1 FROM community_hidden h WHERE h.publication=c.publication AND h.comment=c.id);
 CREATE TABLE IF NOT EXISTS moderation_blocks (
     admin INTEGER NOT NULL REFERENCES users(id),
     section TEXT NOT NULL CHECK(section IN ('community','deals')),

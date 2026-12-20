@@ -57,8 +57,90 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
 
+    def member(self, name):
+        client = self.student(name)
+        self.assertEqual(self.post(client, "/community/rules", accept="yes").status_code, 303)
+        return client
+
+    def test_community_rules_and_moderation(self):
+        from backend.accounts import protected_id
+        author = self.member("author")
+        viewer = self.student("reader")
+        picture = io.BytesIO()
+        Image.new("RGB", (16, 16), "blue").save(picture, "PNG")
+        picture.seek(0)
+        self.post(author, "/community/publish", body="Campus news", photos=(picture, "photo.png"))
+        photo = re.search(rb'src="(/community/photos/[^"]+)"', author.get("/community").data)[1].decode()
+        path = "/community/1"
+        rules = "/community/rules"
+        self.assertEqual(viewer.get("/community").location, rules)
+        self.assertIn(b"Community rules", viewer.get(rules).data)
+        self.assertEqual(viewer.get(path).location, rules + "?post_id=1")
+        self.assertEqual(viewer.get(photo).status_code, 403)
+        self.assertEqual(self.post(viewer, path + "/react", reaction="like").status_code, 403)
+        self.assertEqual(self.post(viewer, rules).status_code, 400)
+        self.assertEqual(self.post(viewer, rules + "?post_id=1", accept="yes").location, path)
+        self.assertIn(b"Campus news", viewer.get("/community").data)
+        self.assertEqual(viewer.get(photo).status_code, 200)
+        self.post(viewer, path + "/comment", body="Off topic")
+        queue = "/admin/reports"
+        self.assertEqual(viewer.get(queue).status_code, 403)
+        self.assertEqual(self.post(viewer, queue + "/1", action="delete").status_code, 403)
+        admins = []
+        for name in ("staff", "other"):
+            self.student(name)
+            with self.app.app_context(), db() as conn:
+                conn.execute("UPDATE users SET role='ADMIN' WHERE email=?", (name + "@example.com",))
+                conn.execute("UPDATE login_access SET id_hash=?,masked_id=? WHERE user_id=(SELECT id FROM users WHERE email=?)",
+                             (*protected_id("ID-" + name), name + "@example.com"))
+            admin = self.app.test_client()
+            self.assertEqual(self.post(admin, "/login", self.token(admin, "/login"), portal="admin",
+                                       email=name + "@example.com", password=PASSWORD).status_code, 303)
+            admins.append(admin)
+        staff, other = admins
+        inbox = "/admin/notifications"
+        baseline = staff.get(inbox + "/count").json["admin_unread"]
+        self.assertEqual(self.post(viewer, path + "/report", reason=" ").status_code, 400)
+        self.assertEqual(self.post(viewer, path + "/comments/44/report", reason="missing").status_code, 404)
+        self.assertIn("sent", self.post(viewer, path + "/report", reason="Spam").location)
+        self.assertIn("pending", self.post(viewer, path + "/report", reason="Spam").location)
+        self.post(author, path + "/comments/1/report", reason="Insult")
+        for admin in admins:
+            self.assertEqual(admin.get(inbox + "/count").json["admin_unread"], baseline + 2)
+            self.assertIn(b"Review reports", admin.get(inbox).data)
+            review = admin.get(queue).data
+            self.assertIn(b"Insult", review)
+            self.assertIn(b'action="/admin/reports/1"', review)
+            self.assertNotIn(b'action="/admin/reports/hidden/', review)
+        media = photo.replace("/community/photos", queue + "/media")
+        self.assertEqual(viewer.get(media).status_code, 403)
+        self.assertEqual(staff.get(media).status_code, 200)
+        self.assertEqual(self.post(staff, queue + "/3", action="hide").status_code, 303)
+        self.assertNotIn(b"Off topic", viewer.get(path).data)
+        self.assertEqual(self.post(other, queue + "/3", action="delete").status_code, 409)
+        self.assertEqual(self.post(other, queue + "/1", action="hide").status_code, 303)
+        self.assertEqual(staff.get(inbox + "/count").json["reports"], 0)
+        self.assertNotIn(b"Campus news", author.get("/community").data)
+        self.assertEqual(viewer.get(path).status_code, 404)
+        self.assertEqual(viewer.get(photo).status_code, 404)
+        self.assertEqual(self.post(viewer, path + "/comment", body="test").status_code, 404)
+        hidden = staff.get(queue + "?tab=hidden").data
+        self.assertIn(b"Restore", hidden)
+        self.assertIn(b'action="/admin/reports/hidden/2"', hidden)
+        self.assertEqual(self.post(staff, queue + "/hidden/2", action="restore").status_code, 303)
+        self.assertEqual(viewer.get(photo).status_code, 200)
+        self.assertEqual(self.post(other, queue + "/hidden/1", action="delete").status_code, 303)
+        self.assertNotIn(b"Off topic", viewer.get(path).data)
+        self.post(viewer, path + "/report", reason="Spam")
+        self.assertEqual(self.post(staff, queue + "/4", action="dismiss").status_code, 303)
+        self.assertEqual(viewer.get(path).status_code, 200)
+        self.post(author, path + "/report", reason="Remove")
+        self.assertEqual(self.post(staff, queue + "/5", action="delete").status_code, 303)
+        self.assertEqual(viewer.get(path).status_code, 404)
+        self.assertEqual(staff.get(media).status_code, 404)
+
     def test_community_conversation_and_ownership(self):
-        alice, bob = self.student("alice"), self.student("bob")
+        alice, bob = self.member("alice"), self.member("bob")
         self.assertIn(b"/community", alice.get(DASHBOARD).data)
         self.assertEqual(self.post(alice, "/community/publish", body="Hello <script>campus</script>").status_code, 303)
         self.assertIn(b"Hello &lt;script&gt;", bob.get("/community").data)
@@ -85,7 +167,7 @@ class ModuleTests(unittest.TestCase):
         self.assertNotIn(b"Someone reacted", alice.get("/notifications").data)
 
     def test_community_photos_require_login(self):
-        client = self.student("photos")
+        client = self.member("photos")
         guest = self.app.test_client()
         self.assertEqual(guest.get("/community").location, "/login")
         publish = "/community/publish"
@@ -107,7 +189,7 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(client.get(url).status_code, 404)
 
     def test_community_video_validation_playback_and_deletion(self):
-        client, viewer = self.student("author"), self.student("viewer")
+        client, viewer = self.member("author"), self.member("viewer")
         publish = "/community/publish"
 
         def box(tag, content):

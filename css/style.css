@@ -606,7 +606,8 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-main{padding-block:clamp(1.25rem,4vw,3rem)}
 .admin-main h1{font-size:clamp(1.9rem,4vw,2.7rem)}
 .admin-main>.account-card:not(.account-card-wide){max-width:740px}
-.admin-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:.85rem;margin:1.4rem 0}
+.admin-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.85rem;margin:1.4rem 0}
+.admin-tabs a{overflow-wrap:anywhere}
 .admin-chat{position:relative;padding:0;overflow:hidden}
 .chat-heading,#chatForm{display:flex;align-items:center;gap:.8rem;padding:.85rem 1.15rem}
 .chat-heading h2{font-size:1.1rem}

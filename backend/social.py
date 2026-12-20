@@ -11,12 +11,58 @@ from .security import login_required, require_current_user
 bp = Blueprint("social", __name__, url_prefix="/community")
 REACTIONS = {"like": "👍", "love": "❤️", "care": "🤗", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
 POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_name,
-           (SELECT count(*) FROM feed_comments c JOIN users a ON a.id=c.author
+           (SELECT count(*) FROM community_comments c JOIN users a ON a.id=c.author
             WHERE c.publication=p.id AND a.status='ACTIVE') AS total
-           FROM publications p JOIN users u ON u.id=p.author
+           FROM community_posts p JOIN users u ON u.id=p.author
            WHERE p.section='community' AND u.status='ACTIVE'"""
 MAX_ID = 2**63 - 1
 VIDEO_MB = 25
+
+
+@bp.before_request
+def require_rules():
+    if not g.user or request.endpoint == "social.rules":
+        return
+    if not db().execute("SELECT 1 FROM community_acceptances WHERE user_id=?", (g.user["id"],)).fetchone():
+        if request.endpoint == "social.feed":
+            return redirect(url_for("social.rules", post_id=request.view_args.get("post_id")))
+        abort(403, "Accept the Community rules first.")
+
+
+@bp.route("/rules", methods=["GET", "POST"])
+@login_required
+def rules():
+    post_id = request.args.get("post_id", type=int)
+    if request.method == "POST":
+        if request.form.get("accept") != "yes":
+            abort(400, "Accept the Community rules first.")
+        with write_transaction() as conn:
+            actor = require_current_user(conn)
+            conn.execute("INSERT OR IGNORE INTO community_acceptances(user_id) VALUES (?)", (actor["id"],))
+        return redirect(url_for("social.feed", post_id=post_id), code=303)
+    accepted = db().execute("SELECT 1 FROM community_acceptances WHERE user_id=?", (g.user["id"],)).fetchone()
+    return render_template("community_rules.html", accepted=accepted)
+
+
+@bp.post("/<int:post_id>/report")
+@bp.post("/<int:post_id>/comments/<int:comment_id>/report")
+@login_required
+def report(post_id, comment_id=None):
+    reason = request.form.get("reason", "").strip()
+    if not 1 <= len(reason) <= 500:
+        abort(400, "Describe the problem in 1 to 500 characters.")
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        post_by_id(post_id)
+        if comment_id is not None and (comment_id > MAX_ID or not conn.execute(
+            "SELECT 1 FROM community_comments WHERE id=? AND publication=?", (comment_id, post_id)
+        ).fetchone()):
+            abort(404)
+        saved = conn.execute(
+            """INSERT INTO content_reports(reporter,publication,comment,reason)
+               VALUES (?,?,?,?) ON CONFLICT DO NOTHING""", (user["id"], post_id, comment_id, reason)
+        ).rowcount
+    return redirect(url_for("social.feed", post_id=post_id, reported="sent" if saved else "pending"), code=303)
 
 
 def post_by_id(post_id):
@@ -43,7 +89,7 @@ def decorate(row, limit, before=MAX_ID):
     post["mine"] = next((r["reaction"] for r in counts if r["mine"]), None)
     comments = db().execute(
         """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name
-           FROM feed_comments c JOIN users u ON u.id=c.author
+           FROM community_comments c JOIN users u ON u.id=c.author
            WHERE c.publication=? AND c.id<? AND u.status='ACTIVE'
            ORDER BY c.id DESC LIMIT ?""", (row["id"], before, limit + 1)
     ).fetchall()
@@ -74,7 +120,7 @@ def feed(post_id=None):
 @login_required
 def photo(name):
     row = db().execute(
-        """SELECT f.content FROM feed_files f JOIN publications p ON p.id=f.publication
+        """SELECT f.content FROM feed_files f JOIN community_posts p ON p.id=f.publication
            JOIN users u ON u.id=p.author WHERE f.name=? AND f.mime='image/jpeg'
            AND p.section='community' AND u.status='ACTIVE'""", (name,)
     ).fetchone()
@@ -127,13 +173,16 @@ def read_video(upload):
 @login_required
 def video(name):
     row = db().execute(
-        """SELECT length(f.content) AS size FROM feed_files f JOIN publications p ON p.id=f.publication
+        """SELECT length(f.content) AS size FROM feed_files f JOIN community_posts p ON p.id=f.publication
            JOIN users u ON u.id=p.author WHERE f.name=? AND f.mime='video/mp4'
            AND p.section='community' AND u.status='ACTIVE'""", (name,)
     ).fetchone()
     if not row:
         abort(404)
-    size = row["size"]
+    return stream_video(name, row["size"])
+
+
+def stream_video(name, size):
     start, stop = 0, size
     headers = {"Accept-Ranges": "bytes"}
     if "Range" in request.headers:

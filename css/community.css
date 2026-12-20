@@ -2,6 +2,20 @@
 .community-heading{position:relative;isolation:isolate;overflow:hidden;padding:1.4rem 1.6rem;color:white;background:linear-gradient(115deg,#761525,var(--brand));border-radius:var(--radius)}
 .community-heading:after{content:"";position:absolute;inset:-75% -12% -75% 50%;background:repeating-radial-gradient(circle at 65% 55%,transparent 0 14px,#ffffff20 15px 16px);z-index:-1;transform:rotate(-18deg)}
 .community-heading .eyebrow{color:white}
+.community-heading a{color:white;font-size:.85rem}
+.community-rules{display:grid;gap:1rem;margin:0;padding-left:1.5rem}
+.community-rules li::marker{color:var(--accent);font-weight:800}
+.rules-confirm,.report-form form{display:grid;gap:.7rem;padding-top:.85rem;border-top:1px solid var(--line)}
+.rules-confirm label{display:flex;align-items:center;gap:.6rem}
+.rules-confirm input{width:1.25rem;height:1.25rem;flex:none;accent-color:var(--brand)}
+.report-form summary{cursor:pointer;color:var(--muted);font-size:.8rem;font-weight:600;list-style:none}
+.report-form summary:hover{color:var(--accent)}
+.report-form .icon{width:16px}
+.report-form[open]{flex-basis:100%;min-width:0}
+.report-form form{margin-top:.5rem}
+.report-form button{justify-self:start}
+.post-comment .report-form{margin-top:.4rem}
+.report-note{background:var(--tint);border-radius:var(--small-radius);padding:.85rem}
 .community-heading h1{margin:.3rem 0;font-size:clamp(1.85rem,4vw,2.6rem)}
 .community-heading p:last-child{font-size:.875rem}
 .community h2{font-size:1.2rem;margin-top:.5rem}

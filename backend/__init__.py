@@ -8,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, exchange, notifications, resources, security, users, wallet
 from .bootstrap import init_super_admin
 from .db import close_db, db, init_db
-from . import admin_chat, i18n, payments, schedule, social
+from . import admin_chat, i18n, moderation, payments, schedule, social
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -60,6 +60,7 @@ def create_app(config=None):
     app.register_blueprint(users.bp)
     app.register_blueprint(admin_chat.bp)
     app.register_blueprint(social.bp)
+    app.register_blueprint(moderation.bp)
     app.register_blueprint(exchange.bp)
     app.register_blueprint(notifications.bp)
     app.register_blueprint(resources.bp)

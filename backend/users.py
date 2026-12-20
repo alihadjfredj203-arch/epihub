@@ -32,7 +32,9 @@ def admin_badge():
         (g.user["id"], g.user["id"]),
     ).fetchone()[0]
     new_accounts = db().execute("SELECT COUNT(*)" + UNREAD_REGISTRATIONS, (g.user["id"],)).fetchone()[0]
-    return {"admin_unread": count + pending + new_accounts, "no_id_pending": pending,
+    reports = db().execute("""SELECT COUNT(*) FROM content_reports r JOIN publications p ON p.id=r.publication
+                              WHERE p.section='community' AND r.resolved_by IS NULL""").fetchone()[0]
+    return {"admin_unread": count + pending + new_accounts + reports, "no_id_pending": pending, "reports": reports,
             "chat_unread": chat, "new_accounts": new_accounts}
 
 

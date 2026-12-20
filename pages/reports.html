@@ -1,0 +1,52 @@
+{% extends "admin_shell.html" %}
+{% block title %}{{ tr('Community reports') }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('css', filename='community.css') }}">{% endblock %}
+{% block content %}
+<section class="community">
+    <h2>{{ tr('Community reports') }}</h2>
+    <nav class="tabs">
+        <a href="{{ url_for('moderation.index') }}" {% if not hidden %}aria-current="page"{% endif %}>{{ tr('Open reports') }} · {{ reports }}</a>
+        <a href="{{ url_for('moderation.index', tab='hidden') }}" {% if hidden %}aria-current="page"{% endif %}>{{ tr('Hidden content') }}</a>
+    </nav>
+    {% if request.args.get('saved') %}<p role="status" class="notice">{{ tr('Changes saved.') }}</p>{% endif %}
+    {% for item in items %}
+    <article class="campus-post">
+        <header>
+            <p class="eyebrow">{{ tr('Reported comment' if item.comment else 'Post content') }} · #{{ item.comment or item.publication }}</p>
+            <h3>{{ item.first_name }} {{ item.last_name }}</h3>
+            <small>{{ item.created_at }} UTC</small>
+        </header>
+        <div class="report-note"><strong>{{ tr('Reason for report') }}</strong><p class="post-text">{{ item.reason }}</p></div>
+        {% if item.comment %}
+        <p class="post-text">{{ item.comment_text }}</p>
+        <details><summary>{{ tr('Original post') }}</summary>
+        {% endif %}
+        <p class="post-text">{{ item.post_text }}</p>
+        {% for file in item.files %}
+            {% set src = url_for('moderation.media', name=file.name) %}
+            {% if file.mime == 'video/mp4' %}<video controls playsinline preload="none" src="{{ src }}"></video>
+            {% else %}<a href="{{ src }}"><img src="{{ src }}" loading="lazy" alt="{{ tr('Original post') }}"></a>{% endif %}
+        {% endfor %}
+        {% if item.comment %}</details>{% endif %}
+        <div class="actions">
+            {% set endpoint = url_for('moderation.decide', item_id=item.id, hidden=hidden) %}
+            <form class="actions" method="post" action="{{ endpoint }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if hidden %}<button name="action" value="restore">{{ tr('Restore') }}</button>
+                {% else %}
+                <button name="action" value="hide">{{ tr('Hide comment' if item.comment else 'Hide post') }}</button>
+                <button name="action" value="dismiss" class="button-outline">{{ tr('Dismiss report') }}</button>
+                {% endif %}
+            </form>
+            <form method="post" action="{{ endpoint }}" data-confirm="{{ tr('Delete this comment?' if item.comment else 'Delete this post and its comments?') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button name="action" value="delete" class="button-outline">{{ tr('Delete comment' if item.comment else 'Delete post') }}</button>
+            </form>
+        </div>
+    </article>
+    {% else %}
+    <p class="muted">{{ tr('No hidden content.' if hidden else 'No open reports.') }}</p>
+    {% endfor %}
+    {% if more %}<a class="button button-outline" href="{{ url_for('moderation.index', tab='hidden' if hidden else None, before=items[-1].id) }}">{{ tr('Next page') }}</a>{% endif %}
+</section>
+{% endblock %}

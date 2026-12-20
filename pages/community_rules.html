@@ -1,0 +1,38 @@
+{% extends "app_shell.html" %}
+{% from 'icons.html' import icon %}
+{% block title %}{{ tr('Community rules') }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('css', filename='community.css') }}">{% endblock %}
+{% block content %}
+<section class="community">
+    <header class="community-heading">
+        <p class="eyebrow">{{ icon('community') }} EPIHUB</p>
+        <h1>{{ tr('Community rules') }}</h1>
+        <p>{{ tr('Help keep this a welcoming space for every campus member.') }}</p>
+    </header>
+    <div class="campus-post">
+        <ol class="community-rules">
+        {% for heading, text in [
+            ('Respect other people.', 'Disagree with ideas without attacking people. No bullying, threats, hate speech or harassment.'),
+            ('Protect privacy.', 'Ask before posting photos, videos or messages involving others. Keep student IDs, contact details and private information off the feed.'),
+            ('Share responsibly.', 'Only share material you have permission to use. Do not post exam leaks, scams, spam or misleading claims.'),
+            ('Keep content appropriate.', 'Do not share sexually explicit material, graphic violence or content encouraging harm.'),
+            ('Report problems in good faith.', 'Use Report on a post or comment and explain the problem. Admins can hide or delete content that breaks these rules.')
+        ] %}
+            <li><strong>{{ tr(heading) }}</strong> {{ tr(text) }}</li>
+        {% endfor %}
+        </ol>
+        {% if accepted %}
+        <a class="button" href="{{ url_for('social.feed') }}">{{ tr('Back to Community') }}</a>
+        {% else %}
+        <form method="post" class="rules-confirm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label><input type="checkbox" name="accept" value="yes" required>{{ tr('I have read and agree to the Community rules.') }}</label>
+            <div class="actions">
+                <button>{{ tr('Confirm and enter Community') }}</button>
+                <a class="button button-outline" href="{{ url_for('dashboard') }}">{{ tr('Not now') }}</a>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
