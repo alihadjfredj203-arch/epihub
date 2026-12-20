@@ -1,0 +1,8 @@
+{% macro no_id_actions(item, source) %}
+<form class="actions" action="{{ url_for('users.decide_no_id', item_id=item.request_id) }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="source" value="{{ source }}">
+    <button class="button-outline" name="decision" value="decline">{{ tr('Decline') }}</button>
+    <button name="decision" value="approve">{{ tr('Approve without ID') }}</button>
+</form>
+{% endmacro %}

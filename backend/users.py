@@ -7,7 +7,6 @@ from .db import db, write_transaction
 from .security import login_required, require_current_user, revoke_user_sessions, roles_required
 
 bp = Blueprint("users", __name__)
-PROFILE_COLUMNS = "id, first_name, last_name, email, role, status, created_at, updated_at, last_login"
 
 
 @bp.app_context_processor
@@ -21,7 +20,14 @@ def admin_badge():
             "SELECT COUNT(*) FROM deletion_requests WHERE requester_id = ? AND decided_at IS NOT NULL AND read_at IS NULL",
             (g.user["id"],),
         ).fetchone()[0]
-    return {"admin_unread": count}
+    pending = db().execute("SELECT COUNT(*) FROM no_id_requests WHERE declined_at IS NULL").fetchone()[0]
+    return {"admin_unread": count + pending, "no_id_pending": pending}
+
+
+@bp.get("/admin/notifications/count")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def notification_count():
+    return admin_badge()
 
 
 def render_profile(error=None, status=200):
@@ -103,9 +109,12 @@ def change_password():
     return redirect(url_for("auth.login"), code=303)
 
 
-MANAGEMENT_QUERY = f"""SELECT {PROFILE_COLUMNS}, a.masked_id, a.user_id AS approved,
+MANAGEMENT_QUERY = """SELECT users.id, first_name, last_name, email, role, status, users.created_at,
+                       updated_at, last_login, a.masked_id, a.user_id AS approved,
+                       nreq.id AS request_id, nreq.declined_at,
                        EXISTS(SELECT 1 FROM no_id_approvers n WHERE n.user_id = users.id) AS can_approve
-                       FROM users LEFT JOIN login_access a ON users.id = a.user_id"""
+                       FROM users LEFT JOIN login_access a ON users.id = a.user_id
+                       LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
 
 
 def can_approve_without_id(connection, actor):
@@ -131,14 +140,16 @@ def directory(view):
     if not 0 <= after <= 2**63 - 1:
         abort(400)
     conditions = {"all": "", "admins": " AND role IN ('ADMIN','SUPER_ADMIN')",
-                  "pending": " AND role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL"}
+                  "pending": " AND role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL AND nreq.declined_at IS NULL"}
     counts = db().execute(
         """SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE role <> 'USER') AS admins,
-                  COUNT(*) FILTER (WHERE role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL) AS pending
-           FROM users LEFT JOIN login_access a ON users.id = a.user_id"""
+                  COUNT(*) FILTER (WHERE role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL
+                                   AND nreq.declined_at IS NULL) AS pending
+           FROM users LEFT JOIN login_access a ON users.id = a.user_id
+           LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
     ).fetchone()
     rows = db().execute(
-        MANAGEMENT_QUERY + " WHERE id > ?" + conditions[view] + " ORDER BY id LIMIT 51", (after,),
+        MANAGEMENT_QUERY + " WHERE users.id > ?" + conditions[view] + " ORDER BY users.id LIMIT 51", (after,),
     ).fetchall()
     return render_template("users.html", users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
                            can_approve=can_approve_without_id(db(), g.user))
@@ -147,7 +158,7 @@ def directory(view):
 def managed_user(connection, user_id):
     if user_id > 2**63 - 1:
         abort(404)
-    user = connection.execute(MANAGEMENT_QUERY + " WHERE id = ?", (user_id,)).fetchone()
+    user = connection.execute(MANAGEMENT_QUERY + " WHERE users.id = ?", (user_id,)).fetchone()
     if user is None:
         abort(404)
     return user
@@ -163,6 +174,7 @@ def admin_actor(connection, super_only=False):
 
 
 def save_access(connection, user_id, credentials):
+    connection.execute("DELETE FROM no_id_requests WHERE user_id = ?", (user_id,))
     if credentials is None:
         connection.execute("DELETE FROM login_access WHERE user_id = ?", (user_id,))
     else:
@@ -268,6 +280,29 @@ def detail(user_id):
     return redirect(url_for("users.index", saved=1), code=303)
 
 
+@bp.post("/admin/no-id/<int:item_id>")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def decide_no_id(item_id):
+    decision = request.form.get("decision")
+    if item_id >= 2**63 or decision not in ("approve", "decline"):
+        abort(400)
+    with write_transaction() as connection:
+        admin_actor(connection)
+        item = connection.execute(
+            """SELECT r.user_id FROM no_id_requests r JOIN users u ON u.id = r.user_id
+               WHERE r.id = ? AND r.declined_at IS NULL AND u.role = 'USER' AND u.status = 'ACTIVE'
+               AND NOT EXISTS (SELECT 1 FROM login_access WHERE user_id = r.user_id)""", (item_id,),
+        ).fetchone()
+        if item is None:
+            abort(409, "This request is no longer pending.")
+        if decision == "approve":
+            save_access(connection, item["user_id"], (None, None))
+        else:
+            connection.execute("UPDATE no_id_requests SET declined_at = CURRENT_TIMESTAMP WHERE id = ?", (item_id,))
+    endpoint = "users.inbox" if request.form.get("source") == "inbox" else "users.center"
+    return redirect(url_for(endpoint, saved=decision), code=303)
+
+
 @bp.get("/admin/notifications")
 @roles_required("ADMIN", "SUPER_ADMIN")
 def inbox():
@@ -284,7 +319,13 @@ def inbox():
                     COALESCE(d.decided_at,d.created_at) DESC, d.id DESC LIMIT 26 OFFSET ?""",
         (owner, g.user["id"], owner, (page - 1) * 25),
     ).fetchall()
-    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page, owner=owner)
+    requests = db().execute(
+        """SELECT r.id AS request_id, r.created_at, u.first_name, u.last_name, u.email
+           FROM no_id_requests r JOIN users u ON u.id = r.user_id
+           WHERE r.declined_at IS NULL ORDER BY r.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
+    ).fetchall()
+    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page,
+                           owner=owner, access_requests=requests)
 
 
 @bp.post("/admin/notifications/<int:item_id>/read")

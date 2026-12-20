@@ -69,6 +69,30 @@ darkMode.addEventListener("change", updateThemeControls);
 updateThemeControls();
 
 const shell = document.querySelector("[data-shell]");
+const adminBell = document.querySelector(".admin-bell");
+if (adminBell) {
+    const badge = adminBell.querySelector("b");
+    let checking = false;
+    async function refreshAdminBell() {
+        if (document.hidden || checking) return;
+        checking = true;
+        try {
+            const response = await fetch(adminBell.dataset.countUrl);
+            if (!response.ok || response.redirected) return;
+            const {admin_unread: count} = await response.json();
+            if (badge.textContent === String(count)) return;
+            badge.hidden = count === 0;
+            badge.textContent = String(count);
+            adminBell.setAttribute("aria-label", adminBell.title + " (" + count + ")");
+        } catch {
+            // Keep the last known count while offline.
+        } finally {
+            checking = false;
+        }
+    }
+    document.addEventListener("visibilitychange", refreshAdminBell);
+    setInterval(refreshAdminBell, 15000);
+}
 if (shell) {
     const toggle = document.querySelector("[data-sidebar-toggle]");
     const mobile = window.matchMedia("(max-width: 760px)");

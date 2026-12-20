@@ -1,8 +1,25 @@
 {% extends "account_base.html" %}
+{% from "no_id_actions.html" import no_id_actions with context %}
 {% block title %}{{ tr('Admin notifications') }}{% endblock %}
 {% block content %}
 <section class="account-card account-card-wide">
     <h2>{{ tr('Admin notifications') }}</h2>
+    {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
+    {% if access_requests %}
+    <h3>{{ tr('No ID requests') }} · {{ no_id_pending }}</h3>
+    {% for item in access_requests %}
+    <article class="admin-alert">
+        <div>
+            <span class="access-badge">{{ tr('Waiting for approval to log in without a student ID') }}</span>
+            <h3>{{ item.first_name }} {{ item.last_name }}</h3>
+            <p>{{ item.email }}</p>
+            <small>{{ item.created_at }} UTC</small>
+        </div>
+        {{ no_id_actions(item, 'inbox') }}
+    </article>
+    {% endfor %}
+    {% endif %}
+    <h3>{{ tr('Deletion requests') }}</h3>
     <p class="muted">{{ tr('Review deletion requests. Approval permanently deletes the account.' if owner else 'Your deletion requests and decisions from the Super Admin appear here.') }}</p>
     {% for item in items %}
     <article class="admin-alert">
@@ -39,7 +56,7 @@
     {% endfor %}
     <div class="actions">
         {% if page > 1 %}<a href="{{ url_for('users.inbox', page=page-1) }}">{{ tr('Previous') }}</a>{% endif %}
-        {% if more %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
+        {% if more or no_id_pending > page * 25 %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
     </div>
 </section>
 {% endblock %}

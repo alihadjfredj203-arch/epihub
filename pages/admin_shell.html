@@ -10,9 +10,10 @@
         <div class="topbar-actions">
             {% include "language.html" %}
             <a class="icon-button admin-bell" href="{{ url_for('users.inbox') }}"
+               data-count-url="{{ url_for('users.notification_count') }}"
                aria-label="{{ tr('Admin notifications') }} ({{ admin_unread }})" title="{{ tr('Admin notifications') }}"
                {% if request.endpoint == 'users.inbox' %}aria-current="page"{% endif %}>
-                {{ icon('bell') }}{% if admin_unread %}<b>{{ admin_unread }}</b>{% endif %}
+                {{ icon('bell') }}<b aria-live="polite" {% if not admin_unread %}hidden{% endif %}>{{ admin_unread }}</b>
             </a>
             <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="{{ tr('Switch theme') }}">{{ icon('moon') }}</button>
             <a class="icon-button" href="{{ url_for('users.profile') }}" aria-label="{{ tr('My profile') }}" title="{{ tr('My profile') }}">{{ icon('user') }}</a>

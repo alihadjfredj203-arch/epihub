@@ -11,7 +11,7 @@
 <section class="account-card">
     <h1>{{ tr(heading) }}</h1>
     {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
-    {% if notice %}<p role="status">{{ tr(notice) }}</p>{% endif %}
+    {% if notice %}<p role="status" class="notice">{{ tr(notice) }}{% if waiting %}<br>{{ tr('Admins have been notified. Log in again once approved.') }}{% endif %}</p>{% endif %}
     <form class="account-form" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if registering %}
@@ -44,7 +44,7 @@
         </fieldset>
         <div class="access-hint" aria-live="polite">
             <p class="id-initial">{{ tr('Choose the access option approved by your administrator.') }}</p>
-            <p class="id-none">{{ tr('You can log in without a student ID only with administrator approval. If approved, press Log in.') }}</p>
+            <p class="id-none">{{ tr('Press Log in to request approval without a student ID. If already approved, you will sign in immediately.') }}</p>
             <div class="id-required">
                 <label>{{ tr('Student ID') }}<input type="password" name="student_id" minlength="4" maxlength="64" autocomplete="off"></label>
                 <p>{{ tr('Enter the student ID approved for your account.') }}</p>

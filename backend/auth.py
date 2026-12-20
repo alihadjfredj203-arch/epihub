@@ -107,7 +107,24 @@ def login():
                                error="Invalid email or password."), 401
 
     portal = request.form.get("portal")
-    error = access_error(candidate, portal, request.form.get("id_mode"))
+    mode = request.form.get("id_mode")
+    if portal == "user" and mode == "none" and candidate["role"] == "USER" and not candidate["approved"]:
+        with write_transaction() as connection:
+            if login_candidate(connection, email) != candidate:
+                abort(403)
+            connection.execute(
+                "INSERT INTO no_id_requests(user_id) VALUES (?) ON CONFLICT(user_id) DO NOTHING",
+                (candidate["id"],),
+            )
+            declined = connection.execute(
+                "SELECT declined_at FROM no_id_requests WHERE user_id = ?", (candidate["id"],),
+            ).fetchone()[0]
+        if declined:
+            return render_template("auth.html", mode="login", values=request.form,
+                                   error="Your No ID request was declined. Contact an administrator."), 401
+        return render_template("auth.html", mode="login", values=request.form,
+                               notice="Waiting for admin approval", waiting=True), 401
+    error = access_error(candidate, portal, mode)
     if error:
         return render_template("auth.html", mode="login", values=request.form, error=error), 401
 

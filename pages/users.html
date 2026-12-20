@@ -1,5 +1,6 @@
 {% extends "account_base.html" %}
 {% from "deletion_button.html" import deletion_button with context %}
+{% from "no_id_actions.html" import no_id_actions with context %}
 {% block title %}{{ tr('Admin center') }}{% endblock %}
 {% block content %}
 <section class="account-card account-card-wide">
@@ -7,7 +8,7 @@
     {% if request.args.get('deleted') %}<p class="notice" role="status">{{ tr('Account deleted.') }}</p>{% endif %}
     {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
     {% if view == 'admins' and g.user.role == 'SUPER_ADMIN' %}
-    <p class="muted">{{ tr('Choose which administrators can approve login without a student ID. This permission is off by default.') }}</p>
+    <p class="muted">{{ tr('All admins can review No ID requests. Choose who can grant access without a request.') }}</p>
     <details class="admin-appoint">
         <summary>{{ tr('Add admin') }}</summary>
         <p>{{ tr('Use the full name and email of a registered account. For an existing admin this replaces their student ID.') }}</p>
@@ -22,7 +23,7 @@
     {% endif %}
     {% if view != 'admins' %}
     <p class="muted">{{ tr('Select a name to review access. Pending accounts cannot log in.') }}</p>
-    {% if not can_approve %}<p class="notice">{{ tr('Only the Super Admin can give you permission to approve login without a student ID.') }}</p>{% endif %}
+    {% if not can_approve %}<p class="notice">{{ tr('You can review No ID requests. Granting access without a request requires Super Admin permission.') }}</p>{% endif %}
     {% endif %}
     {% if users %}
     <div class="account-table admin-directory">
@@ -32,13 +33,15 @@
                 {% for user in users %}
                     <tr>
                         <td><a href="{{ url_for('users.detail', user_id=user.id) }}">{{ user.first_name }} {{ user.last_name }}</a><small>{{ user.email }}</small></td>
-                        <td><span class="access-badge">{{ user.masked_id or tr('No ID' if user.approved or user.role == 'SUPER_ADMIN' else 'Pending') }}</span></td>
+                        <td><span class="access-badge">{{ tr('Declined') if user.declined_at else tr('No ID requested') if user.request_id else user.masked_id or tr('No ID' if user.approved or user.role == 'SUPER_ADMIN' else 'Pending') }}</span></td>
                         <td>{{ tr(user.role) }}</td>
                         <td>{{ tr(user.status) }}</td>
                         <td><div class="actions">
                             {% if user.role == 'USER' and user.status == 'ACTIVE' %}
                             <a class="button button-outline" href="{{ url_for('users.detail', user_id=user.id, mode='id', _anchor='access') }}">{{ tr('Require ID') }}</a>
-                            {% if can_approve and (not user.approved or user.masked_id) %}
+                            {% if user.request_id and not user.declined_at %}
+                            {{ no_id_actions(user, view) }}
+                            {% elif can_approve and (not user.approved or user.masked_id) %}
                             <form action="{{ url_for('users.access', user_id=user.id) }}" method="post" data-confirm="{{ tr('Allow login without a student ID for this account?') }} {{ user.email }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="source" value="{{ view }}">

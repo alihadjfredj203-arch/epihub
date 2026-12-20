@@ -198,7 +198,7 @@ class AccountTests(unittest.TestCase):
         self.register("other@example.org", approved=False)
         target = f"/users/{self.row()['id']}"
         other = f"/users/{self.row('other@example.org')['id']}"
-        self.assertIn(b"Access pending", self.login().data)
+        self.assertIn(b"Waiting for admin approval", self.login().data)
         self.assertEqual(self.login(portal="admin").status_code, 401)
         owner = self.app.test_client()
         self.assertEqual(self.post("/login", self.token("/login", owner), owner, portal="admin",
@@ -257,6 +257,49 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(sign_in().status_code, 401)
         self.assertEqual(self.post(target, token, owner, role="USER", status="ACTIVE").status_code, 303)
         self.assertEqual(self.client.get("/users").location, "/login")
+
+    def test_shared_no_id_requests(self):
+        self.bootstrap()
+        self.register(approved=False)
+        self.register("other@example.org", approved=False)
+        self.register("staff@example.org", approved=False)
+        owner, staff = self.app.test_client(), self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        inbox = "/admin/notifications"
+        key = self.token(inbox, owner)
+        self.post("/users/admins", key, owner, name="Sam River", email="staff@example.org", student_id="S1234")
+        self.login("staff@example.org", staff, portal="admin")
+        staff_key = self.token(inbox, staff)
+        self.login(password="wrong")
+        self.login(mode="id", student_id="S1234")
+        self.login(portal="admin")
+        self.assertEqual(staff.get(inbox + "/count").json["admin_unread"], 0)
+        for _ in range(2):
+            self.assertIn(b"Waiting for admin approval", self.login().data)
+        self.assertIsNone(self.row()["last_login"])
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+        for client in (owner, staff):
+            self.assertEqual(client.get(inbox + "/count").json["admin_unread"], 1)
+            self.assertIn(b"Waiting for approval to log in without a student ID", client.get(inbox).data)
+            self.assertIn(b"No ID requested", client.get("/admin").data)
+        with self.app.app_context():
+            item = db().execute("SELECT id FROM no_id_requests").fetchone()[0]
+        url = f"/admin/no-id/{item}"
+        self.assertEqual(self.post(url, staff_key, staff, decision="approve").status_code, 303)
+        self.assertEqual(self.post(url, key, owner, decision="decline").status_code, 409)
+        self.assertEqual(owner.get(inbox + "/count").json["admin_unread"], 0)
+        self.assertEqual(self.login().location, DASHBOARD)
+        other = self.app.test_client()
+        self.login("other@example.org", other)
+        with self.app.app_context():
+            item = db().execute("SELECT id FROM no_id_requests").fetchone()[0]
+        url = f"/admin/no-id/{item}"
+        self.assertEqual(self.post(url, self.token("/profile"), decision="approve").status_code, 403)
+        self.assertEqual(self.post(url, staff_key, staff, decision="decline").status_code, 303)
+        self.assertIn(b"was declined", self.login("other@example.org", other).data)
+        self.assertEqual(self.post(url, key, owner, decision="approve").status_code, 409)
+        self.assertEqual(staff.get(inbox + "/count").json["admin_unread"], 0)
+        self.assertNotIn(b"other@example.org", owner.get("/admin").data)
 
     def test_legacy_sessions_and_existing_owner_setup(self):
         self.register(approved=False)

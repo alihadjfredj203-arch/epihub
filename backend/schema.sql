@@ -61,6 +61,19 @@ CREATE TABLE IF NOT EXISTS login_access (
            (id_hash IS NOT NULL AND masked_id IS NOT NULL AND id_hash LIKE '$argon2id$%'))
 );
 
+CREATE TABLE IF NOT EXISTS no_id_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    declined_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS clear_stale_no_id_request
+AFTER UPDATE OF role,status,email ON users
+WHEN NEW.role <> OLD.role OR NEW.status <> OLD.status OR NEW.email <> OLD.email
+BEGIN
+    DELETE FROM no_id_requests WHERE user_id = NEW.id;
+END;
+
 CREATE TABLE IF NOT EXISTS no_id_approvers (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 );
