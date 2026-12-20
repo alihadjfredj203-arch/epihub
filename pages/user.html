@@ -1,4 +1,5 @@
 {% extends "account_base.html" %}
+{% from "deletion_button.html" import deletion_button with context %}
 {% block title %}{{ tr('User profile') }}{% endblock %}
 {% block content %}
 <section class="account-card">
@@ -57,5 +58,6 @@
         <button type="submit">{{ tr('Save changes') }}</button>
     </form>
     {% endif %}
+    {{ deletion_button(account) }}
 </section>
 {% endblock %}

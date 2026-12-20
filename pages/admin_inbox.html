@@ -1,0 +1,45 @@
+{% extends "account_base.html" %}
+{% block title %}{{ tr('Admin notifications') }}{% endblock %}
+{% block content %}
+<section class="account-card account-card-wide">
+    <h2>{{ tr('Admin notifications') }}</h2>
+    <p class="muted">{{ tr('Review deletion requests. Approval permanently deletes the account.' if owner else 'Your deletion requests and decisions from the Super Admin appear here.') }}</p>
+    {% for item in items %}
+    <article class="admin-alert">
+        <div>
+            <span class="access-badge">{{ tr({'pending':'Pending', 'deleted':'Account deleted.', 'rejected':'Rejected', 'cancelled':'Request cancelled'}[item.state]) }}</span>
+            <h3>{{ item.target_name }}</h3>
+            {% if item.target_id %}
+            <a href="{{ url_for('users.detail', user_id=item.target_id) }}">{{ item.target_email }}</a>
+            {% endif %}
+            {% if owner %}<p>{{ tr('Requested by') }} {{ item.first_name }} {{ item.last_name }}</p>{% endif %}
+            <small>{{ item.decided_at or item.created_at }} UTC</small>
+        </div>
+        {% if owner and item.state == 'pending' %}
+        <div class="actions">
+            <form method="post" action="{{ url_for('users.decide_deletion', item_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button name="decision" value="reject" class="button-outline">{{ tr('Reject') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('users.decide_deletion', item_id=item.id) }}"
+                  data-confirm="{{ item.target_email }} — {{ tr('Permanently delete this account, its documents, listings, exchanges, calendar and wallet data? This cannot be undone.') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button name="decision" value="approve">{{ tr('Approve deletion') }}</button>
+            </form>
+        </div>
+        {% elif not owner and item.decided_at and not item.read_at %}
+        <form method="post" action="{{ url_for('users.read_decision', item_id=item.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button-outline">{{ tr('Mark read') }}</button>
+        </form>
+        {% endif %}
+    </article>
+    {% else %}
+    <p class="notice">{{ tr('No deletion requests yet.') }}</p>
+    {% endfor %}
+    <div class="actions">
+        {% if page > 1 %}<a href="{{ url_for('users.inbox', page=page-1) }}">{{ tr('Previous') }}</a>{% endif %}
+        {% if more %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
+    </div>
+</section>
+{% endblock %}

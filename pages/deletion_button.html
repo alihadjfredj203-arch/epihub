@@ -1,0 +1,17 @@
+{% macro deletion_button(account) %}
+{% if g.user.role == 'SUPER_ADMIN' and account.role != 'SUPER_ADMIN' %}
+<form method="post" action="{{ url_for('users.delete', user_id=account.id) }}"
+      data-confirm="{{ account.email }} — {{ tr('Permanently delete this account, its documents, listings, exchanges, calendar and wallet data? This cannot be undone.') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="email" value="{{ account.email }}">
+    <input type="hidden" name="role" value="{{ account.role }}">
+    <button class="button-outline delete-account">{{ tr('Delete user') }}</button>
+</form>
+{% elif g.user.role == 'ADMIN' and account.role == 'USER' %}
+<form method="post" action="{{ url_for('users.request_deletion', user_id=account.id) }}"
+      data-confirm="{{ account.email }} — {{ tr('Send a deletion request to the Super Admin?') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="button-outline delete-account">{{ tr('Request deletion') }}</button>
+</form>
+{% endif %}
+{% endmacro %}

@@ -284,6 +284,109 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.client.get("/users").status_code, 200)
         self.assertEqual(self.login(OWNER, self.app.test_client(), portal="admin").status_code, 401)
 
+    def test_permanent_deletion_protects_owner_and_cleans_related_data(self):
+        self.bootstrap()
+        self.register()
+        uid = self.row()["id"]
+        owner_id = self.row(OWNER)["id"]
+        self.login()
+        student_token = self.token("/profile")
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        token = self.token("/users", owner)
+        path = f"/users/{uid}/delete"
+        self.assertEqual(self.post(path, student_token, email=STUDENT, role="USER").status_code, 403)
+        self.assertEqual(self.post(f"/users/{owner_id}/delete", token, owner,
+                                   email=OWNER, role="SUPER_ADMIN").status_code, 403)
+        self.assertEqual(self.post(path, token, owner, email=OWNER, role="USER").status_code, 409)
+        with self.app.app_context(), db() as conn:
+            for user in (uid, owner_id):
+                conn.execute("INSERT INTO wallet_transactions(user_id,description,amount_millimes) VALUES (?,'A',100)", (user,))
+                conn.execute("INSERT INTO listings(id,owner_id,title,description,category,condition) VALUES (?,?,'A','B','C','D')",
+                             (user, user))
+            conn.execute("INSERT INTO proposals(listing_id,offer_id,sender_id,recipient_id) VALUES (?,?,?,?)",
+                         (owner_id, uid, uid, owner_id))
+            conn.execute("INSERT INTO academic_resources(owner_id,title,subject,kind,content) VALUES (?,'A','B','Course',?)",
+                         (uid, b"test"))
+            conn.execute("INSERT INTO notifications(user_id,category,message) VALUES (?,'CAMPUS','hello')", (uid,))
+        self.assertEqual(self.post(path, token, owner, email=STUDENT, role="USER").status_code, 303)
+        self.assertIsNone(self.row())
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+        with self.app.app_context():
+            self.assertFalse(db().execute("PRAGMA foreign_key_check").fetchall())
+            for table in ("wallet_transactions", "listings"):
+                self.assertEqual(db().execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 1)
+            for table in ("academic_resources", "notifications", "proposals"):
+                self.assertEqual(db().execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+        self.assertEqual(self.register().status_code, 409)
+        self.register("new@example.org")
+        self.assertGreater(self.row("new@example.org")["id"], uid)
+
+    def test_deletion_inbox_is_private_and_only_owner_decides(self):
+        self.bootstrap()
+        self.register()
+        self.register("staff@example.org")
+        self.register("second@example.org")
+        uid = self.row()["id"]
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        inbox = "/admin/notifications"
+        token = self.token(inbox, owner)
+        staff, second = self.app.test_client(), self.app.test_client()
+        for client, email in [(staff, "staff@example.org"), (second, "second@example.org")]:
+            self.post("/users/admins", token, owner, name="Sam River", email=email, student_id="A12345")
+            self.assertEqual(self.login(email, client, portal="admin").location, "/admin")
+        key = self.token(inbox, staff)
+        self.login()
+        self.assertEqual(self.client.get(inbox).status_code, 403)
+        self.assertIn(b"Request deletion", staff.get("/users").data)
+        self.assertNotIn(b"Delete user", staff.get("/users").data)
+        self.assertEqual(self.post(f"/users/{uid}/delete", key, staff, email=STUDENT, role="USER").status_code, 403)
+        self.assertEqual(self.post(f"/users/{self.row(OWNER)['id']}/request-deletion", key, staff).status_code, 403)
+        path = f"/users/{uid}/request-deletion"
+        for _ in range(2):
+            self.assertEqual(self.post(path, key, staff).location, inbox)
+        self.assertEqual(owner.get(inbox).data.count(b"Approve deletion"), 1)
+        self.assertNotIn(STUDENT.encode(), second.get(inbox).data)
+        self.assertEqual(self.client.get(DASHBOARD).status_code, 200)
+        decision = inbox + "/1/decision"
+        self.assertEqual(self.post(decision, key, staff, decision="approve").status_code, 403)
+        self.assertEqual(self.post(decision, token, owner, decision="reject").status_code, 303)
+        self.assertEqual(self.client.get(DASHBOARD).status_code, 200)
+        self.assertIn(b"Rejected", staff.get(inbox).data)
+        self.assertEqual(self.post(inbox + "/1/read", self.token(inbox, second), second).status_code, 404)
+        self.assertEqual(self.post(inbox + "/1/read", key, staff).status_code, 303)
+        self.assertEqual(self.post(decision, token, owner, decision="approve").status_code, 409)
+        self.post(path, key, staff)
+        with self.app.app_context():
+            last = db().execute("SELECT id FROM deletion_requests WHERE state='pending'").fetchone()[0]
+        self.assertEqual(self.post(f"{inbox}/{last}/decision", token, owner, decision="approve").status_code, 303)
+        self.assertIsNone(self.row())
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+        self.assertIn(b"Account deleted.", staff.get(inbox).data)
+        self.assertNotIn(b"Account deleted.", second.get(inbox).data)
+
+    def test_admin_removal_and_stale_deletion_requests(self):
+        self.bootstrap()
+        self.register()
+        self.register("staff@example.org")
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        token = self.token("/admin", owner)
+        self.post("/users/admins", token, owner, name="Sam River", email="staff@example.org", student_id="A12345")
+        self.login("staff@example.org", portal="admin")
+        staff = self.row("staff@example.org")["id"]
+        target = self.row()["id"]
+        self.post(f"/users/{target}/request-deletion", self.token("/admin"))
+        self.post(f"/users/{target}", token, owner, role="USER", status="DISABLED")
+        self.assertIn(b"Request cancelled", self.client.get("/admin/notifications").data)
+        self.assertEqual(self.post("/admin/notifications/1/decision", token, owner, decision="approve").status_code, 409)
+        self.assertEqual(self.post(f"/users/{staff}/delete", token, owner,
+                                   role="ADMIN", email="staff@example.org").status_code, 303)
+        self.assertEqual(self.client.get("/admin").location, "/login")
+        self.assertIsNone(self.row("staff@example.org"))
+        self.assertIsNotNone(self.row())
+
     def test_login_limit_persists_across_browser_sessions(self):
         self.assertEqual(self.register().status_code, 303)
         for _ in range(8):

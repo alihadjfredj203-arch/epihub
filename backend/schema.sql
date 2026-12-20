@@ -65,6 +65,34 @@ CREATE TABLE IF NOT EXISTS no_id_approvers (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- Keep links and open management forms from pointing at a replacement account.
+CREATE TABLE IF NOT EXISTS deleted_user_high_water (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+    last_id INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deletion_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    target_name TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','deleted','rejected','cancelled')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    decided_at TEXT,
+    read_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pending_user_deletion ON deletion_requests(requester_id,target_id)
+    WHERE state = 'pending';
+CREATE INDEX IF NOT EXISTS admin_decisions ON deletion_requests(requester_id,id DESC);
+
+CREATE TRIGGER IF NOT EXISTS cancel_stale_deletions
+AFTER UPDATE OF role,status,email ON users
+WHEN NEW.role <> OLD.role OR NEW.status <> OLD.status OR NEW.email <> OLD.email
+BEGIN
+    UPDATE deletion_requests SET state = 'cancelled', decided_at = CURRENT_TIMESTAMP
+    WHERE state = 'pending' AND (target_id = NEW.id OR requester_id = NEW.id);
+END;
+
 CREATE TABLE IF NOT EXISTS login_context (
     token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
     portal TEXT NOT NULL CHECK (portal IN ('user','admin')),

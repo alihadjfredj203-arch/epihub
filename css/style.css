@@ -580,6 +580,16 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-appoint .account-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));align-items:end}
 .access-badge{display:inline-block;white-space:nowrap;background:var(--tint);color:var(--accent);border-radius:.45rem;padding:.25rem .5rem;font-weight:650;font-size:.8rem}
 .admin-bar{background:var(--surface);border-top:4px solid var(--brand);border-bottom:1px solid var(--line)}
+.admin-bell{position:relative}
+.admin-bell[aria-current],.delete-account{color:var(--accent);background:var(--tint)}
+.admin-bell b{position:absolute;right:-5px;top:-6px;min-width:20px;border-radius:1rem;background:var(--brand);color:white;padding:.1rem .3rem;font-size:.7rem;border:1px solid var(--surface)}
+.admin-alert{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);padding:1rem 0}
+.admin-alert h3{margin-top:.4rem}
+.admin-alert p{font-size:.88rem}
+@media(max-width:400px){
+    .admin-bar .icon-button,.admin-bar .language-menu summary,.admin-bar .button-outline{min-width:34px;width:34px;min-height:38px;padding:.3rem}
+    .admin-brand{min-width:0}
+}
 .admin-bar>.public-width,.admin-brand,.admin-tabs a{display:flex;align-items:center;gap:.7rem}
 .admin-bar>.public-width{min-height:76px}
 .admin-brand,.admin-tabs a{text-decoration:none;color:var(--ink)}

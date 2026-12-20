@@ -10,6 +10,20 @@ bp = Blueprint("users", __name__)
 PROFILE_COLUMNS = "id, first_name, last_name, email, role, status, created_at, updated_at, last_login"
 
 
+@bp.app_context_processor
+def admin_badge():
+    if not g.get("user") or g.user["portal"] != "admin":
+        return {}
+    if g.user["role"] == "SUPER_ADMIN":
+        count = db().execute("SELECT COUNT(*) FROM deletion_requests WHERE state = 'pending'").fetchone()[0]
+    else:
+        count = db().execute(
+            "SELECT COUNT(*) FROM deletion_requests WHERE requester_id = ? AND decided_at IS NOT NULL AND read_at IS NULL",
+            (g.user["id"],),
+        ).fetchone()[0]
+    return {"admin_unread": count}
+
+
 def render_profile(error=None, status=200):
     owner = db().execute(
         "SELECT first_name, last_name, email, phone_number FROM users WHERE id = ?", (g.user["id"],),
@@ -252,3 +266,126 @@ def detail(user_id):
             )
             revoke_user_sessions(connection, user_id)
     return redirect(url_for("users.index", saved=1), code=303)
+
+
+@bp.get("/admin/notifications")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def inbox():
+    page = request.args.get("page", 1, type=int)
+    if not 1 <= page <= 2**31:
+        abort(400)
+    owner = g.user["role"] == "SUPER_ADMIN"
+    rows = db().execute(
+        """SELECT d.*, r.first_name, r.last_name, t.email AS target_email
+           FROM deletion_requests d JOIN users r ON r.id = d.requester_id
+           LEFT JOIN users t ON t.id = d.target_id
+           WHERE ? OR d.requester_id = ?
+           ORDER BY CASE WHEN ? THEN d.state = 'pending' ELSE d.decided_at IS NOT NULL AND d.read_at IS NULL END DESC,
+                    COALESCE(d.decided_at,d.created_at) DESC, d.id DESC LIMIT 26 OFFSET ?""",
+        (owner, g.user["id"], owner, (page - 1) * 25),
+    ).fetchall()
+    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page, owner=owner)
+
+
+@bp.post("/admin/notifications/<int:item_id>/read")
+@roles_required("ADMIN")
+def read_decision(item_id):
+    if item_id >= 2**63:
+        abort(404)
+    with write_transaction() as connection:
+        actor = admin_actor(connection)
+        changed = connection.execute(
+            """UPDATE deletion_requests SET read_at = CURRENT_TIMESTAMP
+               WHERE id = ? AND requester_id = ? AND decided_at IS NOT NULL""",
+            (item_id, actor["id"]),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return redirect(url_for("users.inbox"), code=303)
+
+
+@bp.post("/users/<int:user_id>/request-deletion")
+@roles_required("ADMIN")
+def request_deletion(user_id):
+    with write_transaction() as connection:
+        actor = admin_actor(connection)
+        target = managed_user(connection, user_id)
+        if actor["role"] != "ADMIN" or target["role"] != "USER":
+            abort(403)
+        connection.execute(
+            """INSERT INTO deletion_requests(requester_id,target_id,target_name) VALUES (?, ?, ?)
+               ON CONFLICT(requester_id,target_id) WHERE state = 'pending' DO NOTHING""",
+            (actor["id"], user_id, target["first_name"] + " " + target["last_name"]),
+        )
+    return redirect(url_for("users.inbox"), code=303)
+
+
+def delete_account(connection, actor, target):
+    if actor["role"] != "SUPER_ADMIN" or target["role"] == "SUPER_ADMIN":
+        abort(403)
+    uid = target["id"]
+    connection.execute(
+        """UPDATE deletion_requests SET state = 'deleted', decided_at = CURRENT_TIMESTAMP
+           WHERE target_id = ? AND state = 'pending'""", (uid,),
+    )
+    connection.execute(
+        """INSERT INTO deleted_user_high_water(singleton,last_id) VALUES (1,?)
+           ON CONFLICT(singleton) DO UPDATE SET last_id = MAX(last_id,excluded.last_id)""", (uid,),
+    )
+    # Remove dependent records before SQLite cascades the account's private data.
+    connection.execute("DELETE FROM proposals WHERE sender_id = ? OR recipient_id = ?", (uid, uid))
+    connection.execute("DELETE FROM listings WHERE owner_id = ?", (uid,))
+    connection.execute("DELETE FROM academic_resources WHERE owner_id = ?", (uid,))
+    connection.execute("DELETE FROM notifications WHERE user_id = ?", (uid,))
+    connection.execute("DELETE FROM feed_marks WHERE user_id = ?", (uid,))
+    connection.execute("DELETE FROM feed_limits WHERE user_id = ?", (uid,))
+    connection.execute("DELETE FROM moderation_blocks WHERE admin = ?", (uid,))
+    connection.execute("DELETE FROM content_reports WHERE reporter = ?", (uid,))
+    # Reopen reports without attributing another moderator's decisions to the owner.
+    # The unique open-report index keeps one per reporter and item.
+    connection.execute("UPDATE OR IGNORE content_reports SET resolved_by = NULL WHERE resolved_by = ?", (uid,))
+    connection.execute("DELETE FROM content_reports WHERE resolved_by = ?", (uid,))
+    connection.execute("UPDATE feed_comments SET parent = NULL WHERE parent IN (SELECT id FROM feed_comments WHERE author = ?)", (uid,))
+    connection.execute("DELETE FROM feed_comments WHERE author = ?", (uid,))
+    connection.execute("DELETE FROM publications WHERE author = ?", (uid,))
+    connection.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+
+@bp.post("/users/<int:user_id>/delete")
+@roles_required("SUPER_ADMIN")
+def delete(user_id):
+    with write_transaction() as connection:
+        actor = admin_actor(connection, super_only=True)
+        target = managed_user(connection, user_id)
+        if target["role"] == "SUPER_ADMIN":
+            abort(403)
+        if request.form.get("email") != target["email"] or request.form.get("role") != target["role"]:
+            abort(409, "Account changed. Review the account again.")
+        delete_account(connection, actor, target)
+    return redirect(url_for("users.index", deleted=1), code=303)
+
+
+@bp.post("/admin/notifications/<int:item_id>/decision")
+@roles_required("SUPER_ADMIN")
+def decide_deletion(item_id):
+    action = request.form.get("decision")
+    if item_id >= 2**63 or action not in ("approve", "reject"):
+        abort(400)
+    with write_transaction() as connection:
+        actor = admin_actor(connection, super_only=True)
+        item = connection.execute(
+            "SELECT target_id FROM deletion_requests WHERE id = ? AND state = 'pending'", (item_id,),
+        ).fetchone()
+        if not item or item["target_id"] is None:
+            abort(409, "This request is no longer pending.")
+        if action == "reject":
+            connection.execute(
+                "UPDATE deletion_requests SET state = 'rejected', decided_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (item_id,),
+            )
+        else:
+            target = managed_user(connection, item["target_id"])
+            if target["role"] != "USER":
+                abort(409)
+            delete_account(connection, actor, target)
+    return redirect(url_for("users.inbox"), code=303)

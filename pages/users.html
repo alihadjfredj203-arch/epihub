@@ -1,8 +1,10 @@
 {% extends "account_base.html" %}
+{% from "deletion_button.html" import deletion_button with context %}
 {% block title %}{{ tr('Admin center') }}{% endblock %}
 {% block content %}
 <section class="account-card account-card-wide">
     <h2>{{ tr({'pending':'Pending approvals', 'admins':'Administrators', 'all':'All users'}[view]) }}</h2>
+    {% if request.args.get('deleted') %}<p class="notice" role="status">{{ tr('Account deleted.') }}</p>{% endif %}
     {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
     {% if view == 'admins' and g.user.role == 'SUPER_ADMIN' %}
     <p class="muted">{{ tr('Choose which administrators can approve login without a student ID. This permission is off by default.') }}</p>
@@ -58,6 +60,7 @@
                             {% else %}
                             <a href="{{ url_for('users.detail', user_id=user.id) }}">{{ tr('Details') }}</a>
                             {% endif %}
+                            {{ deletion_button(user) }}
                         </div></td>
                     </tr>
                 {% endfor %}

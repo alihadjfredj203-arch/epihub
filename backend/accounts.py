@@ -69,8 +69,10 @@ def matches_password(encoded, password):
 
 def insert_user(fields, encoded, role="USER"):
     return db().execute(
-        """INSERT INTO users (first_name, last_name, email, phone_number, password_hash, role)
-           VALUES (?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO users (id, first_name, last_name, email, phone_number, password_hash, role)
+           VALUES (MAX(COALESCE((SELECT MAX(id) FROM users), 0),
+                       COALESCE((SELECT last_id FROM deleted_user_high_water), 0)) + 1,
+                   ?, ?, ?, ?, ?, ?)""",
         (*fields, encoded, role),
     ).lastrowid
 
