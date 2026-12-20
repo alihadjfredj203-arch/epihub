@@ -67,7 +67,7 @@ def active_session_user(connection):
 def isolate_admin_portal():
     if not g.user or g.user["portal"] != "admin" or request.endpoint is None:
         return
-    if request.blueprint == "users" or request.endpoint in {"auth.logout", "assets", "css", "js"}:
+    if request.blueprint in {"users", "admin_chat"} or request.endpoint in {"auth.logout", "assets", "css", "js"}:
         return
     if request.method in {"GET", "HEAD"}:
         return redirect(url_for("users.center"))

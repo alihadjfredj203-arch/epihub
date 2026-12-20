@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('css', filename='style.css') }}">
     {% block styles %}{% endblock %}
     {% if language() == 'fr' %}<script id="translations" type="application/json">{{ french | tojson }}</script>{% endif %}
-    <script src="{{ url_for('js', filename='ui.js', v='6') }}" defer></script>
+    <script src="{{ url_for('js', filename='ui.js', v='7') }}" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">{{ tr('Skip to content') }}</a>

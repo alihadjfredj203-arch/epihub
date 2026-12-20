@@ -438,6 +438,53 @@ class AccountTests(unittest.TestCase):
         self.assertIsNone(self.row("staff@example.org"))
         self.assertIsNotNone(self.row())
 
+    def test_shared_admin_chat_history_and_access(self):
+        self.bootstrap()
+        self.register()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        chat = "/admin/chat"
+        messages = chat + "/messages"
+        key = self.token(chat, owner)
+        self.assertEqual(self.client.get(chat).location, "/login")
+        self.login()
+        self.assertEqual(self.client.get(messages).status_code, 403)
+        self.assertEqual(self.post(messages, self.token("/profile"), body="hi").status_code, 403)
+        self.assertEqual(owner.post(messages, data={"body": "hi"}).status_code, 403)
+        for body in ("   ", "x" * 2001):
+            self.assertEqual(self.post(messages, key, owner, body=body).status_code, 400)
+        self.assertEqual(self.post(messages, key, owner, body="  First message  ").status_code, 204)
+        self.post("/users/admins", key, owner, name="Sam River", email=STUDENT, student_id="ST1234")
+        self.login(portal="admin")
+        staff_key = self.token(chat)
+        count = "/admin/notifications/count"
+        self.assertEqual(self.client.get(count).json["chat_unread"], 1)
+        first = self.client.get(messages).json["messages"][0]
+        self.assertEqual(first["body"], "First message")
+        self.assertFalse(first["mine"])
+        self.assertNotIn("email", first)
+        self.assertEqual(self.post(chat + "/read", staff_key, last=first["id"]).status_code, 204)
+        self.assertEqual(self.client.get(count).json["chat_unread"], 0)
+        self.assertEqual(self.post(messages, staff_key, body="Thanks!").status_code, 204)
+        self.assertEqual(owner.get(count).json["chat_unread"], 1)
+        self.assertEqual(owner.get(messages + "?after=1").json["messages"][0]["body"], "Thanks!")
+        self.assertEqual(self.client.get(messages + "?before=2").json["messages"], [first])
+        self.assertEqual(owner.get(messages + "?before=-1").status_code, 400)
+        with self.app.app_context(), db() as conn:
+            conn.executemany("INSERT INTO admin_messages(sender_id,body) VALUES (?,?)",
+                             [(self.row()["id"], str(i)) for i in range(41)])
+        page = owner.get(messages).json
+        self.assertTrue(page["more"])
+        self.assertEqual(len(page["messages"]), 40)
+        self.assertEqual(page["messages"][-1]["body"], "40")
+        user_mode = self.app.test_client()
+        self.login(client=user_mode, mode="id", student_id="ST1234")
+        self.assertEqual(user_mode.get(chat).status_code, 403)
+        self.assertEqual(user_mode.get(messages).status_code, 403)
+        self.post(f"/users/{self.row()['id']}", key, owner, role="USER", status="ACTIVE")
+        self.assertEqual(self.client.get(messages).location, "/login")
+        self.assertNotEqual(self.post(messages, staff_key, body="late").status_code, 204)
+
     def test_login_limit_persists_across_browser_sessions(self):
         self.assertEqual(self.register().status_code, 303)
         for _ in range(8):

@@ -31,10 +31,13 @@
         {% for key, label, href, symbol in [
             ('pending','Pending approvals',url_for('users.center'),'bell'),
             ('all','All users',url_for('users.index'),'user'),
-            ('admins','Administrators',url_for('users.index',view='admins'),'settings')] %}
+            ('admins','Administrators',url_for('users.index',view='admins'),'settings'),
+            ('chat','Admin chat',url_for('admin_chat.index'),'chat')] %}
         <a href="{{ href }}" {% if view == key %}aria-current="page"{% endif %}>
             {{ icon(symbol) }} <span>{{ tr(label) }}</span>
-            {% if counts is defined %}<strong>{{ counts.total if key == 'all' else counts[key] }}</strong>{% endif %}
+            {% if key == 'chat' %}
+            <strong id="chatUnread" {% if not chat_unread %}hidden{% endif %}>{{ chat_unread }}</strong>
+            {% elif counts is defined %}<strong>{{ counts.total if key == 'all' else counts[key] }}</strong>{% endif %}
         </a>
         {% endfor %}
     </nav>

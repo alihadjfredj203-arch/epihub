@@ -79,7 +79,12 @@ if (adminBell) {
         try {
             const response = await fetch(adminBell.dataset.countUrl);
             if (!response.ok || response.redirected) return;
-            const {admin_unread: count} = await response.json();
+            const {admin_unread: count, chat_unread: unread} = await response.json();
+            const chat = document.getElementById("chatUnread");
+            if (chat) {
+                chat.hidden = unread === 0;
+                chat.textContent = unread;
+            }
             if (badge.textContent === String(count)) return;
             badge.hidden = count === 0;
             badge.textContent = String(count);

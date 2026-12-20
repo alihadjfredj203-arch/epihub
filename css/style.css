@@ -600,7 +600,22 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-main{padding-block:clamp(1.25rem,4vw,3rem)}
 .admin-main h1{font-size:clamp(1.9rem,4vw,2.7rem)}
 .admin-main>.account-card:not(.account-card-wide){max-width:740px}
-.admin-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:.85rem;margin:1.4rem 0}
+.admin-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:.85rem;margin:1.4rem 0}
+.admin-chat{position:relative;padding:0;overflow:hidden}
+.chat-heading,#chatForm{display:flex;align-items:center;gap:.8rem;padding:.85rem 1.15rem}
+.chat-heading h2{font-size:1.1rem}
+#chatStream{height:clamp(260px,calc(100dvh - 485px),650px);overflow:auto;overflow-anchor:none;overscroll-behavior:contain;background:var(--soft);border-block:1px solid var(--line);padding:1rem}
+#chatLog{display:grid;gap:.85rem}
+#olderMessages{display:flex;margin:0 auto 1rem;font-size:.8rem;min-height:34px}
+#chatEmpty{text-align:center;color:var(--muted);margin-top:4rem}
+.chat-message{justify-self:start;max-width:min(85%,680px);background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 16px 3px;padding:.65rem 1rem;overflow-wrap:anywhere}
+.chat-message.mine{justify-self:end;border-radius:16px 16px 3px 16px;background:var(--tint);border-color:transparent}
+.chat-message strong{font-size:.8rem;color:var(--accent)}
+.chat-message p{white-space:pre-wrap;font-size:.92rem}
+.chat-message time{display:block;text-align:right;color:var(--muted);font-size:.7rem;margin-top:.25rem}
+#chatForm textarea{resize:vertical;max-height:10rem}
+#jumpChat{position:absolute;bottom:6.5rem;left:50%;transform:translateX(-50%);box-shadow:var(--shadow)}
+#chatStatus{color:var(--accent);padding:.5rem 1rem}
 .admin-tabs a{padding:1rem;border:1px solid var(--line);border-radius:var(--small-radius);background:var(--surface);font-size:.92rem;font-weight:650}
 .admin-tabs a:hover{border-color:var(--accent)}
 .admin-tabs strong{margin-left:auto;background:var(--tint);color:var(--accent);padding:.15rem .65rem;border-radius:1rem}
@@ -613,7 +628,12 @@ html:has(#documentReader[open]){overflow:hidden}
     .admin-brand img,.admin-bar button span,.admin-tabs .icon{display:none}
     .admin-bar .topbar-actions{gap:.25rem}
     .admin-bar .button-outline{padding:.5rem}
-    .admin-tabs{gap:.35rem}
+    .admin-tabs{gap:.35rem;grid-template-columns:repeat(2,1fr)}
+    .admin-tabs a{min-width:0}
+    .admin-main .admin-tabs a{flex-direction:row;justify-content:center}
+    .chat-heading,#chatForm{padding:.65rem;gap:.45rem}
+    .chat-heading .tile-icon,#chatForm .icon{display:none}
+    #chatStream{padding:.6rem;height:45dvh}
     .admin-tabs a{flex-direction:column-reverse;justify-content:flex-end;text-align:center;padding:.6rem .2rem;font-size:.77rem;gap:.35rem;overflow-wrap:anywhere}
     .admin-tabs strong{margin:0}
     .admin-directory :is(table,tbody){display:block}

@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS login_access (
            (id_hash IS NOT NULL AND masked_id IS NOT NULL AND id_hash LIKE '$argon2id$%'))
 );
 
+CREATE TABLE IF NOT EXISTS admin_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 2000),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS admin_messages_sender ON admin_messages(sender_id);
+CREATE TABLE IF NOT EXISTS admin_chat_reads (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    last_id INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS no_id_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,

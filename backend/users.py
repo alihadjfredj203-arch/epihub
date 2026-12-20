@@ -21,7 +21,12 @@ def admin_badge():
             (g.user["id"],),
         ).fetchone()[0]
     pending = db().execute("SELECT COUNT(*) FROM no_id_requests WHERE declined_at IS NULL").fetchone()[0]
-    return {"admin_unread": count + pending, "no_id_pending": pending}
+    chat = db().execute(
+        """SELECT COUNT(*) FROM admin_messages WHERE sender_id <> ?
+           AND id > COALESCE((SELECT last_id FROM admin_chat_reads WHERE user_id = ?), 0)""",
+        (g.user["id"], g.user["id"]),
+    ).fetchone()[0]
+    return {"admin_unread": count + pending, "no_id_pending": pending, "chat_unread": chat}
 
 
 @bp.get("/admin/notifications/count")

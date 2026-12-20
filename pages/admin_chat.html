@@ -1,0 +1,24 @@
+{% extends "admin_shell.html" %}
+{% block title %}{{ tr('Admin chat') }}{% endblock %}
+{% block content %}
+<section class="panel admin-chat" aria-labelledby="chatHeading">
+    <div class="chat-heading">
+        <span class="tile-icon">{{ icon('chat') }}</span>
+        <div><h2 id="chatHeading">{{ tr('Admin chat') }}</h2>
+        <small>{{ tr('Shared with all administrators, including newly appointed admins.') }}</small></div>
+    </div>
+    <div id="chatStream" tabindex="0" aria-labelledby="chatHeading">
+        <button type="button" id="olderMessages" class="button-outline" hidden>{{ tr('Load earlier messages') }}</button>
+        <p id="chatEmpty" hidden>{{ tr('No messages yet. Start the conversation below.') }}</p>
+        <div id="chatLog" role="log" aria-label="{{ tr('Admin chat') }}"></div>
+    </div>
+    <button type="button" id="jumpChat" hidden>{{ tr('New messages') }} ↓</button>
+    <p role="status" id="chatStatus" hidden></p>
+    <form id="chatForm" action="{{ url_for('admin_chat.send') }}" data-read="{{ url_for('admin_chat.read') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <textarea name="body" rows="2" maxlength="2000" required aria-label="{{ tr('Message') }}" placeholder="{{ tr('Write a message…') }}"></textarea>
+        <button type="submit">{{ tr('Send') }} {{ icon('arrow') }}</button>
+    </form>
+</section>
+<script src="{{ url_for('js', filename='admin_chat.js') }}" defer></script>
+{% endblock %}
