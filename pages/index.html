@@ -13,10 +13,29 @@
                 <a class="button button-outline" href="{{ url_for('auth.login') }}">{{ tr('Log in') }}</a>{% endif %}
             </div>
         </div>
-        <figure class="campus-figure">
-            <img src="{{ url_for('assets', filename='branding/epi-campus.jpg') }}" alt="{{ tr('Main façade of EPI’s engineering school in Sousse') }}" fetchpriority="high">
-            <figcaption><strong>EPI Polytechnique</strong><span>{{ tr('Photo by') }} <a href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> {{ tr('· resized and cropped for display') }}</span></figcaption>
-        </figure>
+        <section class="campus-gallery" aria-label="{{ tr('Campus photos') }}">
+            <div aria-live="polite" aria-atomic="true">
+                {% for image, label, alt, album in [
+                    ('polytechnique', 'EPI Polytechnique', 'Main façade of EPI’s engineering school in Sousse', 'batiment-epi-polytechnique'),
+                    ('digital', 'EPI Digital School', 'Red facade and glass windows of EPI Digital School', 'batiment-epi-digital-school'),
+                    ('ai-lab', 'AI laboratory', 'Computer workstations in the EPI artificial intelligence lab', 'labo-ia'),
+                    ('business', 'EPI Business School', 'Curved glass facade of EPI Business School', 'batiment-epi-business-school')
+                ] %}
+                <figure {% if not loop.first %}hidden{% endif %}>
+                    <img {{ 'src' if loop.first else 'data-src' }}="{{ url_for('assets',filename='campus/' ~ image ~ '.jpg') }}" alt="{{ tr(alt) }}" {% if loop.first %}fetchpriority="high"{% endif %}>
+                    <figcaption>
+                        <span>0{{ loop.index }} / 0{{ loop.length }} &nbsp; · &nbsp; Sousse</span>
+                        <a href="https://www.episup.com/fr/photos/{{ album }}">{{ tr(label) }} {{ icon('arrow') }}</a>
+                    </figcaption>
+                </figure>
+                {% endfor %}
+            </div>
+            <div class="campus-controls" hidden>
+                <button type="button" aria-label="{{ tr('Previous photo') }}">{{ icon('arrow') }}</button>
+                <button type="button" aria-label="{{ tr('Next photo') }}">{{ icon('arrow') }}</button>
+            </div>
+        </section>
+        <script defer src="{{ url_for('js',filename='campus.js') }}"></script>
     </div>
 </section>
 <section class="public-width public-section" id="services">

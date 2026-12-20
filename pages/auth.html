@@ -4,9 +4,13 @@
 {% block title %}{{ tr(heading) }}{% endblock %}
 {% block content %}
 <div class="auth-layout public-width">
-<aside class="auth-aside">
+<aside class="auth-aside{% if registering %} campus-register{% endif %}">
     <div><p class="eyebrow">EPI Educational Group</p><h2>{{ tr('Your campus.') }}<br>{{ tr('One hub.') }}</h2><p>{{ tr('Your schedule, campus wallet, library, and student exchange in one place.') }}</p></div>
+    {% if registering %}
+    <a class="photo-credit" href="https://www.episup.com/fr/photos/batiment-epi-digital-school">EPI Digital School</a>
+    {% else %}
     <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni · CC BY-SA 3.0</a>
+    {% endif %}
 </aside>
 <section class="account-card">
     <h1>{{ tr(heading) }}</h1>

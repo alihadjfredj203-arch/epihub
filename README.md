@@ -121,6 +121,18 @@ The red and charcoal SVG wordmark and icon are vector adaptations of the supplie
 
 The photograph [Façade principale EPI 02](https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg) by Habib M’henni is used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The resized image and its display crops and overlays are covered by the same license.
 
+The web-sized photographs under `assets/campus/` come from the [EPI Sup photo galleries](https://www.episup.com/fr/photos). Their source pages and original files are listed below.
+
+| Campus photo | EPI Sup album | Original |
+|---|---|---|
+| `polytechnique.jpg` | [batiment-epi-polytechnique](https://www.episup.com/fr/photos/batiment-epi-polytechnique) | [Source image](https://www.episup.com/sites/default/files/2023-03/IMG_8874-min.JPG) |
+| `business.jpg` | [batiment-epi-business-school](https://www.episup.com/fr/photos/batiment-epi-business-school) | [Source image](https://www.episup.com/sites/default/files/2023-03/IMG_8871-min.JPG) |
+| `digital.jpg` | [batiment-epi-digital-school](https://www.episup.com/fr/photos/batiment-epi-digital-school) | [Source image](https://www.episup.com/sites/default/files/2023-03/IMG_8855-min.JPG) |
+| `reading-room.jpg` | [salle-de-lecture](https://www.episup.com/fr/photos/salle-de-lecture) | [Source image](https://www.episup.com/sites/default/files/2023-03/IMG_8839-min.JPG) |
+| `auditorium.jpg` | [auditorium](https://www.episup.com/fr/photos/auditorium) | [Source image](https://www.episup.com/sites/default/files/2020-12/126329996_2741239929459497_7444580181546667865_o.jpg) |
+| `student-lounge.jpg` | [salle-des-jeux](https://www.episup.com/fr/photos/salle-des-jeux) | [Source image](https://www.episup.com/sites/default/files/2021-01/IMG_3811-min.JPG) |
+| `ai-lab.jpg` | [labo-ia](https://www.episup.com/fr/photos/labo-ia) | [Source image](https://www.episup.com/sites/default/files/2026-03/3_6.jpg) |
+
 ## Password recovery on PythonAnywhere
 
 The login page links to `/forgot-password`. Active accounts of every role use the same flow.

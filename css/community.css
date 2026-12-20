@@ -3,6 +3,11 @@
 .community-heading:after{content:"";position:absolute;inset:-75% -12% -75% 50%;background:repeating-radial-gradient(circle at 65% 55%,transparent 0 14px,#ffffff20 15px 16px);z-index:-1;transform:rotate(-18deg)}
 .community-heading .eyebrow{color:white}
 .community-heading a{color:white;font-size:.85rem}
+.campus-lounge{background:linear-gradient(100deg,#701321 5%,#801626ed 37%,#4810213b 94%),url('/assets/campus/student-lounge.jpg') center 53% / cover}
+.campus-lounge:after{opacity:.45}
+@media(max-width:600px){
+    .campus-lounge{background-image:linear-gradient(100deg,#671320fa,#651324aa),url('/assets/campus/student-lounge.jpg')}
+}
 .community-rules{display:grid;gap:1rem;margin:0;padding-left:1.5rem}
 .community-rules li::marker{color:var(--accent);font-weight:800}
 .rules-confirm,.report-form form{display:grid;gap:.7rem;padding-top:.85rem;border-top:1px solid var(--line)}
