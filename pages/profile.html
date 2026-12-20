@@ -31,8 +31,10 @@
         <strong>{{ values.masked_id }}</strong>
         {% if verified_id %}
         <details><summary>{{ tr('Show student ID') }}</summary><strong>{{ verified_id }}</strong></details>
-        {% else %}
+        {% elif can_reveal %}
         <small>{{ tr('Sign in as a user with your ID to see the full number.') }}</small>
+        {% else %}
+        <small>{{ tr('Only the last three characters are available right now.') }}</small>
         {% endif %}
     </div>
     {% else %}

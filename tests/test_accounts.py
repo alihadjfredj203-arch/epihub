@@ -596,6 +596,28 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.login(mode="id", student_id=value).status_code, 303)
         self.assertIn(value.encode(), self.client.get("/profile").data)
 
+    def test_missing_profile_encryption_keeps_login_and_id_checks(self):
+        from backend import accounts
+        from backend.security import profile_encryption
+
+        self.register(approved=False)
+        with self.app.app_context(), db() as conn:
+            conn.execute("INSERT INTO login_access SELECT id, ?, ? FROM users",
+                         accounts.protected_id("TEST-5678"))
+        profile_encryption.cache_clear()
+        self.addCleanup(profile_encryption.cache_clear)
+        with patch.dict("sys.modules", {"cryptography": None}):
+            self.assertEqual(self.client.get("/login").status_code, 200)
+            self.assertEqual(self.login(mode="id", student_id="WRONG").status_code, 401)
+            with self.assertLogs(self.app.logger, level="WARNING"):
+                self.assertEqual(self.login(mode="id", student_id="TEST-5678").location, DASHBOARD)
+            page = self.client.get("/profile")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"XXXXXX678", page.data)
+            self.assertNotIn(b"TEST-5678", page.data)
+            with self.app.app_context():
+                self.assertIsNone(db().execute("SELECT 1 FROM profile_student_ids").fetchone())
+
     def test_profile_self_deletion(self):
         self.bootstrap()
         self.register()

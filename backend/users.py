@@ -5,7 +5,7 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from . import accounts
 from .db import db, write_transaction
-from .security import (login_required, profile_student_id, require_current_user, reserve_attempt,
+from .security import (login_required, profile_encryption, profile_student_id, require_current_user, reserve_attempt,
                        revoke_user_sessions, roles_required, start_login)
 
 bp = Blueprint("users", __name__)
@@ -48,7 +48,8 @@ def render_profile(error=None, status=200):
            FROM users LEFT JOIN login_access ON users.id = login_access.user_id
            WHERE users.id = ?""", (g.user["id"],),
     ).fetchone()
-    return render_template("profile.html", values=owner, error=error, verified_id=profile_student_id()), status
+    return render_template("profile.html", values=owner, error=error, verified_id=profile_student_id(),
+                           can_reveal=bool(owner["masked_id"] and profile_encryption())), status
 
 
 def verify_current_password():
