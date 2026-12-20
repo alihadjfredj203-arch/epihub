@@ -348,7 +348,8 @@ class ModuleTests(unittest.TestCase):
         self.post(alice, "/wallet/transactions", type="income", description="Test", amount=10, request_id=str(uuid4()))
         self.assertEqual(alice.get(DASHBOARD).status_code, 200)
         url = "/wallet/payments"
-        self.assertEqual(self.post(alice, url, method="qr", amount=5).status_code, 503)
+        self.assertEqual(self.post(alice, url, method="qr", amount=5).status_code, 200)
+        self.assertIn(b"vendor/qrcode-2.0.4.js", alice.get(DASHBOARD).data)
         self.assertEqual(self.post(alice, url, method="code", amount=5).status_code, 200)
 
     def test_wallet_phone_payment(self):
@@ -362,9 +363,8 @@ class ModuleTests(unittest.TestCase):
         self.post(alice, history, type="income", description="Test", amount=50, request_id=str(uuid4()))
         self.assertEqual(alice.post(start, data=dict(method="qr", amount=1)).status_code, 403)
         qr = self.post(alice, start, method="qr", amount="12.345").get_json()
-        self.assertEqual(alice.get(qr["qr"]).mimetype, "image/png")
+        self.assertIsNone(qr["code"])
         self.assertEqual(bob.get(qr["status"]).status_code, 404)
-        self.assertEqual(bob.get(qr["qr"]).status_code, 404)
         link = qr["link"]
         self.assertIn(b"Do you confirm the payment?", phone.get(link).data)
         self.assertEqual(phone.post(link, data={"action": "confirm"}).status_code, 403)

@@ -1,9 +1,8 @@
 """One-time confirmations for the Campus Wallet tracker."""
-import io
 import secrets
 import time
 
-from flask import Blueprint, abort, current_app, g, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, g, render_template, request, url_for
 
 from .db import db, write_transaction
 from .security import digest, login_required, require_current_user
@@ -12,17 +11,6 @@ from .wallet import campus_today, millimes, summary
 bp = Blueprint("payments", __name__, url_prefix="/wallet/payments")
 phone = Blueprint("phone", __name__)
 LIFETIME = 300
-
-
-def qr_encoder():
-    # An older deployment can still serve the site and four-digit payments.
-    try:
-        import qrcode
-    except ModuleNotFoundError as error:
-        if error.name != "qrcode":
-            raise
-        return None
-    return qrcode
 
 
 def phone_link(token):
@@ -37,8 +25,6 @@ def start():
     amount = millimes(request.form.get("amount"))
     if not amount or method not in ("qr", "code"):
         abort(400)
-    if method == "qr" and qr_encoder() is None:
-        return {"error": "QR codes are unavailable. Choose the 4-digit code instead."}, 503
     now = int(time.time())
     code = f"{secrets.randbelow(10000):04d}" if method == "code" else None
     token = secrets.token_urlsafe(9 if code else 32)
@@ -57,8 +43,7 @@ def start():
             (digest(token), g.session["token_hash"], amount, digest(token + code) if code else None, now + LIFETIME),
         )
     return dict(link=phone_link(token), code=code, seconds=LIFETIME,
-                status=url_for("payments.status", token=token),
-                qr=url_for("payments.qr", token=token) if not code else None)
+                status=url_for("payments.status", token=token))
 
 
 def owner_payment(connection, token):
@@ -75,21 +60,6 @@ def state(row):
     if row["state"] == "pending" and row["expires_at"] <= int(time.time()):
         return "expired"
     return row["state"]
-
-
-@bp.get("/<token>/qr")
-@login_required
-def qr(token):
-    row = owner_payment(db(), token)
-    if row["code_hash"] or state(row) != "pending":
-        abort(404)
-    image = io.BytesIO()
-    encoder = qr_encoder()
-    if encoder is None:
-        abort(503)
-    encoder.make(phone_link(token)).save(image, format="PNG")
-    image.seek(0)
-    return send_file(image, mimetype="image/png")
 
 
 @bp.route("/<token>", methods=["GET", "POST"])

@@ -4,8 +4,23 @@
     const close = element("closePayment");
     const pending = element("paymentPending");
     const status = element("paymentStatus");
+    const canvas = element("paymentQr");
     let current;
     let timer;
+
+    function drawQr(link) {
+        const qr = qrcode(0, "M");
+        qr.addData(link);
+        qr.make();
+        // Keep a four-module white border on all sides, including in dark mode.
+        const scale = 8;
+        canvas.width = canvas.height = (qr.getModuleCount() + 8) * scale;
+        const context = canvas.getContext("2d");
+        context.fillStyle = "white";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.translate(4 * scale, 4 * scale);
+        qr.renderTo2dContext(context, scale);
+    }
 
     element("openPayment").addEventListener("click", () => {
         form.reset();
@@ -20,7 +35,7 @@
         clearTimeout(timer);
         current = null;
         pending.hidden = true;
-        element("paymentQr").removeAttribute("src");
+        canvas.width = 0;
         element("paymentCode").textContent = "";
         element("paymentLink").removeAttribute("href");
         element("paymentLink").textContent = "";
@@ -65,6 +80,10 @@
         if (current || close.disabled) return;
         const amount = element("paymentAmount").value;
         const method = event.submitter?.value || "qr";
+        if (method === "qr" && typeof qrcode !== "function") {
+            status.textContent = "The QR tool did not load. Refresh the page or choose the 4-digit code.";
+            return;
+        }
         close.disabled = true;
         form.hidden = true;
         status.textContent = "Preparing payment…";
@@ -73,17 +92,18 @@
             current = await response.json();
             current.deadline = Date.now() + current.seconds * 1000;
             element("paymentTotal").textContent = money.format(Number(amount));
-            element("paymentQr").hidden = !current.qr;
-            if (current.qr) element("paymentQr").src = current.qr;
+            canvas.hidden = method !== "qr";
+            if (!canvas.hidden) drawQr(current.link);
             element("paymentCode").hidden = !current.code;
             element("paymentCode").textContent = current.code || "";
             const link = element("paymentLink");
             link.href = link.textContent = current.link;
             const local = ["127.0.0.1", "localhost"].includes(link.hostname);
+            const phone = link.protocol === "https:" ? "your phone" : "your phone on the same Wi-Fi";
             element("paymentInstructions").textContent = local
                 ? "Local preview. Open the link on this computer. Phone access requires the Wi-Fi launcher."
-                : current.qr ? "Scan with your phone on the same Wi-Fi to review the payment."
-                    : "Open this link on your phone on the same Wi-Fi, then enter the four digits above.";
+                : method === "qr" ? `Scan with ${phone} to review the payment.`
+                    : `Open this link on ${phone}, then enter the four digits above.`;
             pending.hidden = false;
             close.textContent = "Cancel payment";
             element("paymentTimer").textContent = "5:00";

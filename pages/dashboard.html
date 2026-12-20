@@ -118,7 +118,7 @@
             </form>
             <div id="paymentPending" hidden>
                 <strong class="payment-total" id="paymentTotal"></strong>
-                <img id="paymentQr" alt="Scan to review this wallet payment" hidden>
+                <canvas id="paymentQr" role="img" aria-label="Scan to review this wallet payment" hidden></canvas>
                 <strong id="paymentCode" hidden></strong>
                 <p id="paymentInstructions"></p>
                 <a id="paymentLink" target="_blank" rel="noopener noreferrer"></a>
@@ -293,6 +293,7 @@
     <noscript><p class="notice">Enable JavaScript to use the personal wallet and schedule.</p></noscript>
 </div>
 <script src="{{ url_for('js', filename='script.js') }}" defer></script>
-<script src="{{ url_for('js', filename='payments.js') }}" defer></script>
+<script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>
+<script src="{{ url_for('js', filename='payments.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='timetable.js') }}" defer></script>
 {% endblock %}
