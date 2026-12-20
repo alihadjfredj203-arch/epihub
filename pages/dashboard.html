@@ -94,10 +94,9 @@
                     <button type="button" class="button-plain" id="toggleEntry">Enter exact amount</button>
                 </div>
                 <div class="transaction-picker" id="transactionPicker">
-                    <output id="transactionRange" for="transactionLow transactionHigh"></output>
+                    <output id="transactionValue" for="transactionSlider">0 TND</output>
                     <div class="amount-slider">
-                        <input type="range" id="transactionLow" min="0" max="500" value="0" aria-label="Minimum transaction amount in TND">
-                        <input type="range" id="transactionHigh" min="0" max="500" value="500" aria-label="Maximum transaction amount in TND">
+                        <input type="range" id="transactionSlider" min="0" max="500" step="1" value="0" aria-label="Transaction amount in TND">
                     </div>
                     <div class="actions">
                         <button type="button" class="button-outline" id="resetEntry">Reset</button>

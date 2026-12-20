@@ -67,8 +67,7 @@ const amountLow = element("amountLow");
 const amountHigh = element("amountHigh");
 const amountFormat = new Intl.NumberFormat("en", {maximumFractionDigits: 3});
 const amountInput = element("amount");
-const entryLow = element("transactionLow");
-const entryHigh = element("transactionHigh");
+const entrySlider = element("transactionSlider");
 const picker = element("transactionPicker");
 let amountFilter = null;
 let amountMaximum = 0;
@@ -97,7 +96,15 @@ function bindAmountRange(low, high, output, scale) {
 }
 
 const renderAmountRange = bindAmountRange(amountLow, amountHigh, element("amountRange"), 1000);
-const renderEntryRange = bindAmountRange(entryLow, entryHigh, element("transactionRange"), 1);
+
+function renderEntryAmount() {
+    const label = `${entrySlider.value} TND`;
+    element("transactionValue").value = label;
+    entrySlider.setAttribute("aria-valuetext", label);
+    const remaining = 1 - entrySlider.valueAsNumber / entrySlider.max;
+    entrySlider.parentElement.style.setProperty("--end", `calc(12px + (100% - 24px) * ${remaining})`);
+    entrySlider.setCustomValidity("");
+}
 
 function showEntryRange() {
     picker.hidden = false;
@@ -106,22 +113,22 @@ function showEntryRange() {
     element("toggleEntry").textContent = "Enter exact amount";
     amountInput.required = false;
     amountInput.value = "";
-    renderEntryRange();
+    renderEntryAmount();
 }
 
-function enterAmount(useRange) {
-    const low = useRange ? Math.max(0.001, entryLow.valueAsNumber) : 0.001;
-    const high = useRange ? entryHigh.valueAsNumber : 1000000;
+function enterAmount(useSlider) {
+    if (useSlider && entrySlider.valueAsNumber === 0) {
+        entrySlider.setCustomValidity("Choose an amount above 0 TND.");
+        entrySlider.reportValidity();
+        return;
+    }
+    entrySlider.setCustomValidity("");
     picker.hidden = true;
     element("addTransaction").hidden = false;
     element("exactEntry").hidden = false;
-    element("toggleEntry").textContent = "Choose range";
-    element("entryHint").textContent = useRange
-        ? `Exact amount (${element("transactionRange").value})` : "Exact amount (TND)";
-    amountInput.min = low;
-    amountInput.max = high;
+    element("toggleEntry").textContent = "Use slider";
     amountInput.required = true;
-    amountInput.value = low === high ? low : "";
+    amountInput.value = entrySlider.valueAsNumber ? entrySlider.value : "";
     amountInput.focus();
 }
 
@@ -130,16 +137,10 @@ element("toggleEntry").addEventListener("click", () => {
     else enterAmount(false);
 });
 element("resetEntry").addEventListener("click", () => {
-    entryLow.value = entryLow.defaultValue;
-    entryHigh.value = entryHigh.defaultValue;
-    renderEntryRange();
+    entrySlider.value = entrySlider.defaultValue;
+    renderEntryAmount();
 });
-entryHigh.addEventListener("input", () => {
-    if (entryHigh.valueAsNumber === 0) {
-        entryHigh.value = 1;
-        renderEntryRange();
-    }
-});
+entrySlider.addEventListener("input", renderEntryAmount);
 element("applyEntry").addEventListener("click", () => enterAmount(true));
 walletForm.addEventListener("reset", () => queueMicrotask(showEntryRange));
 showEntryRange();
