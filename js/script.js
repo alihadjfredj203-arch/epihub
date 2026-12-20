@@ -289,6 +289,111 @@ async function walletPost(url, fields) {
     }
 }
 
+const demoDialog = element("demoDialog");
+const demoForm = element("demoForm");
+const demoAmount = element("demoAmount");
+const demoStatus = element("demoStatus");
+const submitDemo = element("submitDemo");
+const closeDemo = element("closeDemo");
+const demoPresets = element("demoPresets").querySelectorAll("button");
+let demoCard;
+let demoRequest;
+
+function updateDemoAmount() {
+    const label = `${demoAmount.value} TND`;
+    element("demoValue").value = label;
+    demoAmount.setAttribute("aria-valuetext", label);
+    for (const button of demoPresets) {
+        button.disabled = Number(button.value) > Number(demoAmount.max);
+        button.setAttribute("aria-pressed", String(button.value === demoAmount.value));
+    }
+}
+
+function showDemoStep(review) {
+    element("demoChoice").hidden = review;
+    element("demoReview").hidden = !review;
+    element("editDemo").hidden = !review;
+    submitDemo.hidden = false;
+    submitDemo.textContent = review ? "Confirm top-up" : "Review top-up";
+    demoStatus.textContent = review ? "This adds a simulated recharge to your transaction history."
+        : "Demo funds reset to 500 TND at midnight, campus time.";
+    if (review) {
+        element("demoTotal").textContent = element("demoValue").value;
+        element("demoRemaining").textContent = money.format(demoCard.available / 1000 - demoAmount.valueAsNumber);
+        element("demoAfter").textContent = money.format(demoCard.balance / 1000 + demoAmount.valueAsNumber);
+        element("editDemo").focus();
+    } else {
+        demoAmount.focus();
+    }
+}
+
+element("openDemo").addEventListener("click", async () => {
+    demoRequest = new AbortController();
+    const {signal} = demoRequest;
+    for (const id of ["demoCard", "demoChoice", "demoReview", "editDemo", "submitDemo"]) element(id).hidden = true;
+    closeDemo.textContent = "Cancel";
+    demoStatus.textContent = "Loading your demo card…";
+    demoDialog.showModal();
+    try {
+        const response = await fetch(demoForm.action, {signal});
+        if (!response.ok || response.redirected) throw new Error();
+        demoCard = await response.json();
+        element("demoCard").hidden = false;
+        element("demoAvailable").textContent = money.format(demoCard.available / 1000);
+        if (!demoCard.available) {
+            closeDemo.textContent = "Close";
+            demoStatus.textContent = "Your demo card is empty. It refills at midnight, campus time.";
+            return;
+        }
+        demoAmount.max = demoCard.available / 1000;
+        demoAmount.value = Math.min(50, Number(demoAmount.max));
+        updateDemoAmount();
+        showDemoStep(false);
+    } catch (error) {
+        if (!signal.aborted) demoStatus.textContent = "Could not load your demo card. Refresh and try again.";
+    }
+});
+demoAmount.addEventListener("input", updateDemoAmount);
+for (const button of demoPresets) {
+    button.addEventListener("click", () => {
+        demoAmount.value = button.value;
+        updateDemoAmount();
+    });
+}
+element("editDemo").addEventListener("click", () => showDemoStep(false));
+closeDemo.addEventListener("click", () => demoDialog.close());
+demoDialog.addEventListener("close", () => demoRequest.abort());
+demoDialog.addEventListener("cancel", event => {
+    if (submitDemo.disabled) event.preventDefault();
+});
+demoForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submitDemo.hidden || submitDemo.disabled) return;
+    if (element("demoReview").hidden) {
+        showDemoStep(true);
+        return;
+    }
+    const amount = demoAmount.valueAsNumber;
+    submitDemo.disabled = closeDemo.disabled = true;
+    element("editDemo").hidden = true;
+    demoStatus.textContent = "Recording simulated top-up…";
+    try {
+        await walletPost(demoForm.action, {...demoCard, amount, confirm: "yes"});
+        element("demoAvailable").textContent = element("demoRemaining").textContent;
+        element("demoReview").hidden = true;
+        demoStatus.textContent = `Added ${amount} TND to your tracked wallet. No real money moved.`;
+        clearFeedback.hidden = true;
+    } catch (error) {
+        demoStatus.textContent = error.message;
+    } finally {
+        submitDemo.hidden = true;
+        submitDemo.disabled = closeDemo.disabled = false;
+        closeDemo.textContent = "Close";
+        closeDemo.focus();
+        loadHistory();
+    }
+});
+
 walletForm.addEventListener("input", () => { requestId = crypto.randomUUID(); });
 walletForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -339,6 +444,7 @@ async function initializeWallet() {
     }
     await loadHistory();
     element("addTransaction").disabled = false;
+    element("openDemo").disabled = false;
 }
 
 const viewButtons = Array.from(document.querySelectorAll("[data-view]")).filter(button => button.tagName === "BUTTON");

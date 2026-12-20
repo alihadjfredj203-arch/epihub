@@ -234,6 +234,21 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .balance-panel .tile-icon{background:#ffffff27;color:#fff}
 .balance-panel strong{font:800 clamp(1.5rem,3vw,2.2rem)/1.1 var(--heading)}
 .balance-panel p{color:#ffe3e6}
+#openDemo{margin-top:1rem;justify-self:start}
+#demoDialog{width:min(440px,calc(100% - 2rem))}
+#demoForm p{font-size:.875rem}
+#demoCard{display:grid;gap:1.3rem;padding:1.2rem;color:white;border-radius:var(--radius);background:radial-gradient(circle at 90% 0%,#ffffff12 32%,transparent 32.5% 42%,#ffffff0c 42.5% 52%,transparent 52.5%),linear-gradient(125deg,#501422,#b51f32)}
+.demo-card-head,#demoReview>div{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.demo-card-head:first-child{font-family:var(--heading);letter-spacing:.04em}
+.demo-card-head span{font-size:.85rem}
+.demo-chip{width:35px;height:26px;border-radius:6px;background:linear-gradient(90deg,transparent 28%,#91713f 29% 31%,transparent 32% 68%,#91713f 69% 71%,transparent 72%),linear-gradient(135deg,#fbe7b6,#ca9852)}
+#demoAmount{accent-color:var(--brand);margin:0;height:44px;padding:0;cursor:pointer}
+#demoPresets{gap:.4rem}
+#demoPresets button{flex:1 1 65px;padding:.3rem;font-size:.8rem}
+#demoPresets button[aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent)}
+#demoReview>div{padding:.55rem 0;border-bottom:1px solid var(--line);font-size:.88rem}
+#demoStatus{color:var(--muted)}
+#demoForm>.actions{justify-content:flex-end}
 .chart-line{margin:.65rem 0}
 .chart-line label{display:flex;justify-content:space-between;gap:.4rem;font-size:.79rem}
 .chart-line meter{width:100%;height:12px;accent-color:var(--brand)}

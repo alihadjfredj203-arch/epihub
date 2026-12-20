@@ -77,7 +77,11 @@
     <section class="workspace-section" id="wallet">
         <div class="section-head"><div><p class="eyebrow">Personal spending tracker</p><h2>Campus wallet</h2></div></div>
         <div class="wallet-grid">
-            <article class="panel balance-panel"><span class="tile-icon">{{ icon('wallet') }}</span><p>Tracked balance</p><strong id="balance">—</strong><p>All transactions</p></article>
+            <article class="panel balance-panel">
+                <span class="tile-icon">{{ icon('wallet') }}</span><p>Tracked balance</p>
+                <strong id="balance">—</strong><p>All transactions</p>
+                <button class="button-light" id="openDemo" type="button" aria-haspopup="dialog" disabled>Simulate card top-up</button>
+            </article>
             <article class="panel"><h3>Spending summary</h3>
                 <div class="chart-line"><label for="spendingMeter">Expenses <strong id="expenses">—</strong></label><meter id="spendingMeter" min="0" max="1" value="0"></meter></div>
                 <div class="chart-line"><label for="rechargeMeter">Recharges <strong id="recharges">—</strong></label><meter id="rechargeMeter" min="0" max="1" value="0"></meter></div>
@@ -101,6 +105,40 @@
                 <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
             </form>
         </div>
+        <dialog id="demoDialog" class="search-dialog" aria-labelledby="demoTitle" aria-describedby="demoNote">
+            <form id="demoForm" class="module-form" method="post" action="{{ url_for('wallet.demo_recharge') }}">
+                <h3 id="demoTitle">Simulate a card top-up</h3>
+                <p class="muted" id="demoNote">Only your wallet tracker changes. No real money moves.</p>
+                <div id="demoCard" hidden>
+                    <div class="demo-card-head"><b>EPIHUB</b><span>Virtual card</span></div>
+                    <span class="demo-chip" aria-hidden="true"></span>
+                    <div class="demo-card-head"><span>•••• 0420</span><b id="demoAvailable"></b></div>
+                </div>
+                <div id="demoChoice" hidden>
+                    <div class="transaction-heading">
+                        <label for="demoAmount">Top-up amount</label>
+                        <output id="demoValue" for="demoAmount"></output>
+                    </div>
+                    <input type="range" id="demoAmount" min="1" max="500" value="50" step="1">
+                    <div class="actions" id="demoPresets">
+                        {% for value in [10, 25, 50, 100] %}
+                        <button type="button" class="button-outline" value="{{ value }}">{{ value }} TND</button>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div id="demoReview" hidden>
+                    <div><span>Top-up</span><b id="demoTotal"></b></div>
+                    <div><span>Card after top-up</span><b id="demoRemaining"></b></div>
+                    <div><span>Wallet after top-up</span><b id="demoAfter"></b></div>
+                </div>
+                <p id="demoStatus" role="status"></p>
+                <div class="actions">
+                    <button type="button" class="button-outline" id="closeDemo">Cancel</button>
+                    <button type="button" class="button-outline" id="editDemo" hidden>Back</button>
+                    <button type="submit" id="submitDemo" hidden>Review top-up</button>
+                </div>
+            </form>
+        </dialog>
         <article class="panel wallet-history">
             <div class="section-head">
                 <h3>Transaction history</h3>

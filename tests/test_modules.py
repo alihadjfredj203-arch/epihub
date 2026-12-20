@@ -258,6 +258,33 @@ class ModuleTests(unittest.TestCase):
         for bounds in ["min_amount=1", "min_amount=-1&max_amount=2", "min_amount=2&max_amount=1"]:
             self.assertEqual(alice.get(f"{url}?{bounds}").status_code, 400)
 
+    @patch("backend.wallet.campus_today", return_value=date(2026, 1, 4))
+    def test_demo_card(self, today):
+        alice = self.student("alice")
+        bob = self.student("bob")
+        url = "/wallet/demo-card"
+        history = "/wallet/transactions"
+        initial = alice.get(url).get_json()
+        self.assertEqual(initial, dict(day="2026-01-04", balance=0, available=500000))
+        fields = dict(initial, amount=50, confirm="yes")
+        self.assertEqual(alice.post(url, data=fields).status_code, 403)
+        self.assertEqual(self.post(alice, url, **initial, amount=50).status_code, 400)
+        for amount in [0, -5, "0.5"]:
+            self.assertEqual(self.post(alice, url, **initial, amount=amount, confirm="yes").status_code, 400)
+        self.assertEqual(self.post(alice, url, **fields).status_code, 204)
+        self.assertEqual(self.post(alice, url, **fields).status_code, 409)
+        updated = alice.get(url).get_json()
+        self.assertEqual(updated, dict(day="2026-01-04", balance=50000, available=450000))
+        self.assertEqual(bob.get(url).get_json(), initial)
+        self.assertEqual(self.post(alice, url, **updated, amount=451, confirm="yes").status_code, 409)
+        self.assertEqual(alice.get(history).get_json()["summary"]["recharges"], 50000)
+        self.assertEqual(self.post(alice, history + "/clear", confirm="delete", count=1).status_code, 204)
+        self.assertEqual(alice.get(url).get_json(), updated)
+        self.assertEqual(self.post(alice, url, **updated, amount=450, confirm="yes").status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["available"], 0)
+        today.return_value = date(2026, 1, 5)
+        self.assertEqual(alice.get(url).get_json(), dict(day="2026-01-05", balance=500000, available=500000))
+
     def test_clear_wallet_history(self):
         alice = self.student("alice")
         bob = self.student("bob")
