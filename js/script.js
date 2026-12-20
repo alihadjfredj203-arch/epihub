@@ -66,9 +66,7 @@ const amountPanel = element("amountPanel");
 const amountLow = element("amountLow");
 const amountHigh = element("amountHigh");
 const amountFormat = new Intl.NumberFormat("en", {maximumFractionDigits: 3});
-const amountInput = element("amount");
 const entrySlider = element("transactionSlider");
-const picker = element("transactionPicker");
 let amountFilter = null;
 let amountMaximum = 0;
 
@@ -103,47 +101,12 @@ function renderEntryAmount() {
     entrySlider.setAttribute("aria-valuetext", label);
     const remaining = 1 - entrySlider.valueAsNumber / entrySlider.max;
     entrySlider.parentElement.style.setProperty("--end", `calc(12px + (100% - 24px) * ${remaining})`);
-    entrySlider.setCustomValidity("");
+    entrySlider.setCustomValidity(entrySlider.valueAsNumber === 0 ? "Choose an amount above 0 TND." : "");
 }
 
-function showEntryRange() {
-    picker.hidden = false;
-    element("addTransaction").hidden = true;
-    element("exactEntry").hidden = true;
-    element("toggleEntry").textContent = "Enter exact amount";
-    amountInput.required = false;
-    amountInput.value = "";
-    renderEntryAmount();
-}
-
-function enterAmount(useSlider) {
-    if (useSlider && entrySlider.valueAsNumber === 0) {
-        entrySlider.setCustomValidity("Choose an amount above 0 TND.");
-        entrySlider.reportValidity();
-        return;
-    }
-    entrySlider.setCustomValidity("");
-    picker.hidden = true;
-    element("addTransaction").hidden = false;
-    element("exactEntry").hidden = false;
-    element("toggleEntry").textContent = "Use slider";
-    amountInput.required = true;
-    amountInput.value = entrySlider.valueAsNumber ? entrySlider.value : "";
-    amountInput.focus();
-}
-
-element("toggleEntry").addEventListener("click", () => {
-    if (picker.hidden) showEntryRange();
-    else enterAmount(false);
-});
-element("resetEntry").addEventListener("click", () => {
-    entrySlider.value = entrySlider.defaultValue;
-    renderEntryAmount();
-});
 entrySlider.addEventListener("input", renderEntryAmount);
-element("applyEntry").addEventListener("click", () => enterAmount(true));
-walletForm.addEventListener("reset", () => queueMicrotask(showEntryRange));
-showEntryRange();
+walletForm.addEventListener("reset", () => queueMicrotask(renderEntryAmount));
+renderEntryAmount();
 
 function showAmountPanel(open) {
     amountPanel.hidden = !open;
@@ -300,10 +263,6 @@ async function walletPost(url, fields) {
 walletForm.addEventListener("input", () => { requestId = crypto.randomUUID(); });
 walletForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!picker.hidden) {
-        enterAmount(true);
-        return;
-    }
     const feedback = element("walletFeedback");
     feedback.hidden = false;
     const description = element("description").value.trim();
@@ -316,7 +275,7 @@ walletForm.addEventListener("submit", async event => {
     feedback.textContent = "Recording…";
     try {
         await walletPost(walletForm.action, {
-            description, amount: element("amount").value, type: element("type").value, request_id: requestId
+            description, amount: entrySlider.value, type: element("type").value, request_id: requestId
         });
         requestId = crypto.randomUUID();
         walletForm.reset();
