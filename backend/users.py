@@ -1,10 +1,12 @@
 import sqlite3
 import time
+from uuid import uuid4
 
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, g, redirect, render_template, request, url_for
 
 from . import accounts
 from .db import db, write_transaction
+from .images import prepare_image
 from .security import (login_required, profile_encryption, profile_student_id, require_current_user, reserve_attempt,
                        revoke_user_sessions, roles_required, start_login)
 
@@ -63,6 +65,44 @@ def render_profile(error=None, status=200):
     ).fetchone()
     return render_template("profile.html", values=owner, error=error, verified_id=profile_student_id(),
                            can_reveal=bool(owner["masked_id"] and profile_encryption())), status
+
+
+@bp.get("/profile/photos/<token>")
+@login_required
+def photo(token):
+    row = db().execute(
+        """SELECT p.content FROM profile_photos p JOIN users u ON u.id=p.user_id
+           WHERE p.token=? AND u.status='ACTIVE' AND (p.user_id=? OR ?='user')""",
+        (token, g.user["id"], g.user["portal"]),
+    ).fetchone()
+    if not row:
+        abort(404)
+    return Response(row["content"], mimetype="image/jpeg")
+
+
+@bp.post("/profile/photo")
+@login_required
+def upload_photo():
+    image = prepare_image(request.files.get("photo"), avatar=True)
+    if not image:
+        return render_profile("Choose a photo first.", 400)
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        conn.execute(
+            """INSERT INTO profile_photos(user_id,token,content) VALUES (?,?,?)
+               ON CONFLICT(user_id) DO UPDATE SET token=excluded.token, content=excluded.content""",
+            (user["id"], uuid4().hex, image),
+        )
+    return redirect(url_for("users.profile", photo="saved"), code=303)
+
+
+@bp.post("/profile/photo/remove")
+@login_required
+def remove_photo():
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        conn.execute("DELETE FROM profile_photos WHERE user_id=?", (user["id"],))
+    return redirect(url_for("users.profile", photo="removed"), code=303)
 
 
 def verify_current_password():

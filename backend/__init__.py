@@ -43,7 +43,7 @@ def create_app(config=None):
         if request.endpoint == "wallet.import_browser":
             request.max_content_length = 12 * 1024 * 1024
             request.max_form_memory_size = request.max_content_length
-        limits = {"exchange.publish": 4, "resources.upload": 8, "schedule.analyze": 10,
+        limits = {"exchange.publish": 4, "users.upload_photo": 4, "resources.upload": 8, "schedule.analyze": 10,
                   "social.compose": 12 + social.VIDEO_MB}
         if request.blueprint == "schedule":
             request.max_content_length = 512 * 1024

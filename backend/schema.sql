@@ -12,6 +12,12 @@ CREATE TABLE IF NOT EXISTS users (
     last_login TEXT
 );
 
+CREATE TABLE IF NOT EXISTS profile_photos (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    content BLOB NOT NULL
+);
+
 -- Keep the reservation after deletion. A recycled user ID cannot claim it.
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS email_reservations (

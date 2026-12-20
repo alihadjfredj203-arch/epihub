@@ -2,9 +2,9 @@ from io import BytesIO
 import sqlite3
 
 from flask import Blueprint, abort, g, redirect, render_template, request, send_file, url_for
-from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .db import db, write_transaction
+from .images import prepare_image
 from .notifications import notify
 from .security import login_required, require_current_user
 
@@ -14,25 +14,6 @@ CONDITIONS = ("New", "Like new", "Good", "Used")
 TABS = ("explore", "publish", "myItems", "received", "sent")
 LISTING_COLUMNS = """l.id, l.title, l.description, l.category, l.condition, l.exchanged,
                      l.owner_id, l.image IS NOT NULL AS has_image"""
-
-
-def item_image(upload):
-    if not upload or not upload.filename:
-        return None
-    content = upload.read(4 * 1024 * 1024 + 1)
-    if len(content) > 4 * 1024 * 1024:
-        abort(400, "Choose an image no larger than 4 MB.")
-    try:
-        with Image.open(BytesIO(content), formats=["JPEG", "PNG", "WEBP"]) as image:
-            if image.width * image.height > 20_000_000:
-                abort(400, "Choose an image with fewer than 20 megapixels.")
-            clean = ImageOps.exif_transpose(image).convert("RGB")
-            clean.thumbnail((1200, 1200))
-            output = BytesIO()
-            clean.save(output, format="JPEG", quality=84)
-            return output.getvalue()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
-        abort(400, "Choose a valid JPEG, PNG, or WebP image.")
 
 
 def valid_id(form_name):
@@ -150,7 +131,7 @@ def publish():
         abort(400, "Enter a title and description within the form limits.")
     if category not in CATEGORIES or condition not in CONDITIONS:
         abort(400, "Select a valid category and condition.")
-    image_data = item_image(request.files.get("image"))
+    image_data = prepare_image(request.files.get("image"))
     with write_transaction() as connection:
         user = require_current_user(connection)
         active_count = connection.execute(

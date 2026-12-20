@@ -75,6 +75,48 @@ class ModuleTests(unittest.TestCase):
                                    email=email, password=PASSWORD).status_code, 303)
         return admin
 
+    def test_profile_photo_lifecycle_and_visibility(self):
+        alice, bob = self.member("alice"), self.member("bob")
+        path = "/profile/photo"
+
+        def picture(color):
+            stream = io.BytesIO()
+            Image.new("RGB", (800, 400), color).save(stream, "PNG")
+            stream.seek(0)
+            return stream, "avatar.png"
+
+        def photo_url():
+            return re.search(rb'src="(/profile/photos/[^"]+)"', alice.get("/profile").data)[1].decode()
+
+        self.assertEqual(alice.post(path, data={"photo": picture("red")}).status_code, 403)
+        self.assertEqual(self.post(alice, path, photo=picture("red")).status_code, 303)
+        original = photo_url()
+        self.assertIn(original.encode(), alice.get(DASHBOARD).data)
+        self.assertEqual(self.app.test_client().get(original).location, "/login")
+        response = bob.get(original)
+        self.assertEqual(response.mimetype, "image/jpeg")
+        with Image.open(io.BytesIO(response.data)) as avatar:
+            self.assertEqual(avatar.size, (320, 320))
+        self.assertEqual(self.post(alice, path, photo=(io.BytesIO(b"bad"), "bad.jpg")).status_code, 400)
+        self.assertEqual(self.post(alice, path, photo=(io.BytesIO(bytes(4*1024*1024+1)), "big.png")).status_code, 400)
+        self.assertEqual(self.post(bob, path + "/remove", user_id=1).status_code, 303)
+        self.assertEqual(photo_url(), original)
+        self.post(alice, "/community/publish", body="An update")
+        self.post(alice, "/community/1/comment", body="More details")
+        self.assertEqual(bob.get("/community").data.count(original.encode()), 2)
+        self.post(alice, path, photo=picture("blue"))
+        replacement = photo_url()
+        self.assertNotEqual(original, replacement)
+        self.assertEqual(bob.get(original).status_code, 404)
+        self.assertEqual(bob.get("/community").data.count(replacement.encode()), 2)
+        self.assertEqual(self.post(alice, path + "/remove").status_code, 303)
+        self.assertEqual(bob.get(replacement).status_code, 404)
+        self.assertNotIn(b"/profile/photos/", alice.get("/profile").data)
+        self.post(alice, path, photo=picture("green"))
+        last = photo_url()
+        self.post(alice, "/profile/delete", current_password=PASSWORD, confirm="delete")
+        self.assertEqual(bob.get(last).status_code, 404)
+
     def test_community_ban_escalation(self):
         from datetime import datetime, timedelta
         author, reader = self.member("author"), self.member("reader")

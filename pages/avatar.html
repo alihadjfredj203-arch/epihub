@@ -1,0 +1,3 @@
+{% macro avatar(person) -%}
+<span class="avatar" aria-hidden="true">{% if person.photo_token %}<img src="{{ url_for('users.photo', token=person.photo_token) }}" alt="" loading="lazy">{% else %}{{ person.first_name[0] }}{{ person.last_name[0] }}{% endif %}</span>
+{%- endmacro %}

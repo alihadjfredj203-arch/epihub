@@ -53,7 +53,8 @@ def allowed_owner(connection, user):
 def active_session_user(connection):
     user = connection.execute(
         """SELECT users.id, first_name, last_name, email, role, status, created_at,
-                  updated_at, last_login, c.portal
+                  updated_at, last_login, c.portal,
+                  (SELECT token FROM profile_photos WHERE user_id=users.id) AS photo_token
            FROM users JOIN sessions ON sessions.user_id = users.id
            JOIN login_context c ON c.token_hash = sessions.token_hash AND c.login_role = users.role
            LEFT JOIN login_access a ON a.user_id = users.id

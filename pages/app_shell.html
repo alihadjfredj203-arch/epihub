@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "icons.html" import icon %}
+{% from "avatar.html" import avatar %}
 {% block body %}
 <div class="app-layout" data-shell>
     <aside class="app-sidebar" id="sidebar">
@@ -42,7 +43,7 @@
                 <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="{{ tr('Switch theme') }}">{{ icon('moon') }}</button>
                 <a class="icon-button notification-link" href="{{ url_for('notifications.index') }}" aria-label="Notifications{% if unread_count %}, {{ unread_count }} {{ tr('unread') }}{% endif %}">{{ icon('bell') }}{% if unread_count %}<span></span>{% endif %}</a>
                 <details class="profile-menu">
-                    <summary><span class="avatar">{{ g.user.first_name[0] }}{{ g.user.last_name[0] }}</span><span class="profile-name">{{ g.user.first_name }} {{ g.user.last_name }}</span>{{ icon('chevron') }}<span class="sr-only">{{ tr('Account menu') }}</span></summary>
+                    <summary>{{ avatar(g.user) }}<span class="profile-name">{{ g.user.first_name }} {{ g.user.last_name }}</span>{{ icon('chevron') }}<span class="sr-only">{{ tr('Account menu') }}</span></summary>
                     <div class="profile-popover">
                         <a href="{{ url_for('users.profile') }}">{{ tr('My profile') }}</a>
                         <a href="{{ url_for('home') }}">{{ tr('Public website') }}</a>

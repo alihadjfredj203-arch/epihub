@@ -5,13 +5,14 @@ from werkzeug.exceptions import RequestedRangeNotSatisfiable
 
 from . import community_bans
 from .db import db, write_transaction
-from .exchange import item_image
+from .images import prepare_image
 from .notifications import notify
 from .security import login_required, require_current_user
 
 bp = Blueprint("social", __name__, url_prefix="/community")
 REACTIONS = {"like": "👍", "love": "❤️", "care": "🤗", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
 POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_name,
+           (SELECT token FROM profile_photos WHERE user_id=u.id) AS photo_token,
            (SELECT count(*) FROM community_comments c JOIN users a ON a.id=c.author
             WHERE c.publication=p.id AND a.status='ACTIVE') AS total
            FROM community_posts p JOIN users u ON u.id=p.author
@@ -102,7 +103,8 @@ def decorate(row, limit, before=MAX_ID):
     post["votes"] = {r["reaction"]: r["votes"] for r in counts}
     post["mine"] = next((r["reaction"] for r in counts if r["mine"]), None)
     comments = db().execute(
-        """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name
+        """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name,
+                  (SELECT token FROM profile_photos WHERE user_id=u.id) AS photo_token
            FROM community_comments c JOIN users u ON u.id=c.author
            WHERE c.publication=? AND c.id<? AND u.status='ACTIVE'
            ORDER BY c.id DESC LIMIT ?""", (row["id"], before, limit + 1)
@@ -230,7 +232,7 @@ def compose():
         abort(400, "Choose one video per post.")
     if len(body) > 5000 or len(uploads) > 3:
         abort(400, "Use up to 5,000 characters and 3 photos.")
-    images = [item_image(upload) for upload in uploads]
+    images = [prepare_image(upload) for upload in uploads]
     clip = read_video(videos[0]) if videos else None
     with write_transaction() as conn:
         user = community_actor(conn)

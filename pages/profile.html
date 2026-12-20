@@ -1,10 +1,41 @@
 {% extends "account_base.html" %}
+{% from "avatar.html" import avatar %}
+{% from "icons.html" import icon %}
 {% block title %}{{ tr('My profile') }}{% endblock %}
 {% block content %}
 <section class="account-card">
     <h1>{{ tr('My profile') }}</h1>
     {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
     {% if request.args.get('saved') %}<p role="status">{{ tr('Profile saved.') }}</p>{% endif %}
+    {% if request.args.get('photo') in ('saved', 'removed') %}
+    <p role="status" class="notice">{{ tr('Profile photo saved.' if request.args.photo == 'saved' else 'Profile photo removed.') }}</p>
+    {% endif %}
+    <section class="photo-editor" aria-labelledby="photo-title">
+        <div class="photo-portrait">
+            {{ avatar(g.user) }}
+            <img id="photo-preview" hidden alt="{{ tr('Photo preview') }}">
+        </div>
+        <div>
+            <h2 id="photo-title">{{ tr('Profile photo') }}</h2>
+            <small id="photo-help">{{ tr('JPEG, PNG or WebP up to 4 MB. Visible to signed-in members on Community posts and comments.') }}</small>
+            <div class="actions">
+                <form method="post" class="actions" id="upload-photo" enctype="multipart/form-data" action="{{ url_for('users.upload_photo') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="button button-outline">{{ icon('photo') }} {{ tr('Change photo' if g.user.photo_token else 'Choose photo') }}
+                        <input class="sr-only" type="file" name="photo" required accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
+                    </label>
+                    <button type="submit">{{ tr('Save photo') }}</button>
+                    <button type="reset" class="button-plain" hidden>{{ tr('Cancel') }}</button>
+                </form>
+                {% if g.user.photo_token %}
+                <form method="post" id="remove-photo" action="{{ url_for('users.remove_photo') }}" data-confirm="{{ tr('Remove your profile photo?') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="button-plain">{{ tr('Remove photo') }}</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </section>
     <form class="account-form" id="editProfile" method="post" action="{{ url_for('users.profile') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% include "profile_fields.html" %}

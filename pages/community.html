@@ -6,7 +6,7 @@
 <script defer src="{{ url_for('js', filename='community.js') }}"></script>
 {% endblock %}
 {% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
-{% macro avatar(person) %}<span class="avatar" aria-hidden="true">{{ person.first_name[0] }}{{ person.last_name[0] }}</span>{% endmacro %}
+{% from 'avatar.html' import avatar %}
 {% macro remove(post, comment=None) %}
 <form method="post" action="{{ url_for('social.delete', post_id=post.id, comment_id=comment.id if comment else None) }}"
       data-confirm="{{ tr('Delete this comment?' if comment else 'Delete this post and its comments?') }}">
