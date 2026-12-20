@@ -10,12 +10,20 @@
 </aside>
 <section class="account-card">
     <h1>{{ tr(heading) }}</h1>
+    {% if registering %}<p class="muted">{{ tr('This creates a user account. Only the Super Admin can appoint administrators.') }}</p>{% endif %}
     {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
     {% if notice %}<p role="status" class="notice">{{ tr(notice) }}{% if waiting %}<br>{{ tr('Admins have been notified. Log in again once approved.') }}{% endif %}</p>{% endif %}
     <form class="account-form" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if registering %}
             {% include "profile_fields.html" %}
+            <div class="registration-id">
+                <label>{{ tr('Student ID (optional)') }}
+                    <input type="password" name="student_id" autocomplete="off" minlength="4" maxlength="64"
+                           pattern="[A-Za-z0-9_\-]{4,64}" aria-describedby="registrationIdHelp">
+                </label>
+                <small id="registrationIdHelp">{{ tr('Enter your ID for automatic verification. If you have no ID or your details do not match, an admin must approve your access.') }}</small>
+            </div>
         {% else %}
             <fieldset class="access-choice">
                 <legend>{{ tr('Log in as') }}</legend>
@@ -34,7 +42,7 @@
                    {% else %}autocomplete="current-password"{% endif %}>
         </label>
         {% if registering %}
-        <p id="password-help">{{ tr('Use at least 15 characters.') }} {{ tr('An administrator must approve your account before you can log in.') }}</p>
+        <p id="password-help">{{ tr('Use at least 15 characters.') }}</p>
         {% else %}
         {% set choice = values.get('id_mode') %}
         <fieldset class="access-choice" id="loginIdChoice">

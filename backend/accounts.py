@@ -58,6 +58,35 @@ def protected_id(value):
     return hasher.hash(value), "X" * (len(value) - 3) + value[-3:]
 
 
+def names_match(record, first, last):
+    def normalized(value):
+        return " ".join(value.casefold().split())
+    return (normalized(record["first_name"]) == normalized(first)
+            and normalized(record["last_name"]) == normalized(last))
+
+
+def register_student(connection, fields, encoded, submitted):
+    first, last, email, _ = fields
+    user_id = insert_user(fields, encoded)
+    record = connection.execute("SELECT * FROM student_directory WHERE email = ?", (email,)).fetchone()
+    matched = bool(submitted and record and names_match(record, first, last)
+                   and matches_password(record["id_hash"], submitted))
+    pending = (None, None)
+    if matched:
+        connection.execute(
+            "INSERT INTO login_access(user_id, id_hash, masked_id) VALUES (?, ?, ?)",
+            (user_id, record["id_hash"], record["masked_id"]),
+        )
+        connection.execute("DELETE FROM student_directory WHERE id = ?", (record["id"],))
+    elif submitted:
+        pending = protected_id(submitted)
+    connection.execute(
+        "INSERT INTO registrations(user_id, matched, submitted_hash, submitted_mask) VALUES (?, ?, ?, ?)",
+        (user_id, matched, *pending),
+    )
+    return matched
+
+
 def matches_password(encoded, password):
     if len(password) > 128:
         return False

@@ -95,6 +95,63 @@ class AccountTests(unittest.TestCase):
         self.client.set_cookie(COOKIE_NAME, new_cookie)
         self.assertEqual(self.client.get(DASHBOARD).location, "/login")
 
+    def test_registration_directory_match_and_admin_notifications(self):
+        self.bootstrap()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        directory = "/admin/students"
+        key = self.token(directory, owner)
+        entry = dict(first_name="SAM", last_name="River", email=STUDENT.upper(), student_id="ID-00234")
+        self.assertEqual(self.post(directory, key, owner, **entry).status_code, 303)
+        self.assertEqual(self.post(directory, key, owner, **entry).status_code, 409)
+        self.assertIn(b"XXXXX234", owner.get(directory).data)
+        self.assertNotIn(b"ID-00234", owner.get(directory).data)
+        result = self.register(approved=False, student_id=entry["student_id"], role="ADMIN", portal="admin")
+        self.assertEqual(result.location, "/login?registered=matched")
+        self.assertEqual(self.row()["role"], "USER")
+        self.assertNotIn(b"XXXXX234", owner.get(directory).data)
+        self.assertEqual(self.login(portal="admin").status_code, 401)
+        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.login(mode="id", student_id="ID-11234").status_code, 401)
+        self.assertEqual(self.login(mode="id", student_id="ID-00234").location, DASHBOARD)
+        self.assertEqual(self.client.get(directory).status_code, 403)
+        self.assertEqual(self.post(directory, self.token("/profile"), **entry).status_code, 403)
+        inbox = "/admin/notifications"
+        self.assertEqual(owner.get(inbox + "/count").json["admin_unread"], 1)
+        notice = owner.get(inbox).data
+        self.assertIn(b"ID matched at registration", notice)
+        self.assertNotIn(b"ID-00234", notice)
+        self.assertNotIn(b"123456789", notice)
+        self.post(f"/admin/registrations/{self.row()['id']}/read", key, owner)
+        self.assertEqual(owner.get(inbox + "/count").json["admin_unread"], 0)
+
+    def test_registration_mismatches_wait_for_review(self):
+        self.bootstrap()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        directory = "/admin/students"
+        key = self.token(directory, owner)
+        entry = dict(first_name="Sam", last_name="River", email=STUDENT, student_id="ID-987654")
+        self.post(directory, key, owner, **entry)
+        for email, name, value in [(STUDENT, "Sam", "ID-123654"), ("other@example.org", "Sam", "ID-987654"),
+                                   ("third@example.org", "Someone", "ID-987654")]:
+            if name != "Sam":
+                self.post(directory, key, owner, **{**entry, "email": email})
+            result = self.register(email, approved=False, first_name=name, student_id=value)
+            self.assertEqual(result.location, "/login?registered=pending")
+            self.assertEqual(self.login(email, mode="id", student_id=value).status_code, 401)
+        self.assertEqual(self.login(mode="id", student_id="ID-987654").status_code, 401)
+        self.assertEqual(self.register("missing@example.org", approved=False).location, "/login?registered=pending")
+        self.assertEqual(owner.get("/admin/notifications/count").json["new_accounts"], 4)
+        target = f"/users/{self.row()['id']}"
+        self.assertIn(b"XXXXXX654", owner.get(target).data)
+        self.assertNotIn(b"ID-123654", owner.get(target).data)
+        self.assertEqual(self.post(target + "/access", key, owner, id_mode="submitted").status_code, 303)
+        self.assertEqual(self.login(mode="id", student_id="ID-123654").location, DASHBOARD)
+        late = "other@example.org"
+        self.assertEqual(self.post(directory, key, owner, **{**entry, "email": late}).status_code, 303)
+        self.assertEqual(self.login(late, self.app.test_client(), mode="id", student_id="ID-987654").location, DASHBOARD)
+
     def test_expired_phone_login_retries_without_disconnecting_pc(self):
         self.register()
         self.assertEqual(self.login().location, DASHBOARD)
@@ -281,7 +338,12 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"No student ID was found for this account. Check your ID.", missing.data)
         self.assertNotIn(b"S1234", missing.data)
         self.login(portal="admin")
-        self.assertEqual(staff.get(inbox + "/count").json["admin_unread"], 0)
+        for client, csrf in ((staff, staff_key), (owner, key)):
+            for email in (STUDENT, "other@example.org", "staff@example.org"):
+                self.post(f"/admin/registrations/{self.row(email)['id']}/read", csrf, client)
+            self.assertEqual(client.get(inbox + "/count").json["admin_unread"], 0)
+            if client is staff:
+                self.assertEqual(owner.get(inbox + "/count").json["new_accounts"], 3)
         for _ in range(2):
             self.assertIn(b"Waiting for admin approval", self.login().data)
         self.assertIsNone(self.row()["last_login"])
@@ -398,7 +460,7 @@ class AccountTests(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(self.post(path, key, staff).location, inbox)
         self.assertEqual(owner.get(inbox).data.count(b"Approve deletion"), 1)
-        self.assertNotIn(STUDENT.encode(), second.get(inbox).data)
+        self.assertNotIn(STUDENT.encode(), second.get(inbox).data.split(b"Deletion requests")[-1])
         self.assertEqual(self.client.get(DASHBOARD).status_code, 200)
         decision = inbox + "/1/decision"
         self.assertEqual(self.post(decision, key, staff, decision="approve").status_code, 403)

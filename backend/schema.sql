@@ -83,6 +83,27 @@ CREATE TABLE IF NOT EXISTS admin_chat_reads (
     last_id INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS student_directory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    id_hash TEXT NOT NULL CHECK(id_hash LIKE '$argon2id$%'),
+    masked_id TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS registrations (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    matched INTEGER NOT NULL CHECK(matched IN (0,1)),
+    submitted_hash TEXT CHECK(submitted_hash LIKE '$argon2id$%'),
+    submitted_mask TEXT
+);
+CREATE TABLE IF NOT EXISTS registration_reads (
+    admin_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES registrations(user_id) ON DELETE CASCADE,
+    PRIMARY KEY(admin_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS no_id_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,

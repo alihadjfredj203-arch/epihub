@@ -8,6 +8,9 @@ from .security import login_required, require_current_user, revoke_user_sessions
 
 bp = Blueprint("users", __name__)
 
+UNREAD_REGISTRATIONS = """ FROM registrations r JOIN users u ON u.id = r.user_id
+    WHERE NOT EXISTS (SELECT 1 FROM registration_reads rr WHERE rr.user_id = r.user_id AND rr.admin_id = ?)"""
+
 
 @bp.app_context_processor
 def admin_badge():
@@ -26,7 +29,9 @@ def admin_badge():
            AND id > COALESCE((SELECT last_id FROM admin_chat_reads WHERE user_id = ?), 0)""",
         (g.user["id"], g.user["id"]),
     ).fetchone()[0]
-    return {"admin_unread": count + pending, "no_id_pending": pending, "chat_unread": chat}
+    new_accounts = db().execute("SELECT COUNT(*)" + UNREAD_REGISTRATIONS, (g.user["id"],)).fetchone()[0]
+    return {"admin_unread": count + pending + new_accounts, "no_id_pending": pending,
+            "chat_unread": chat, "new_accounts": new_accounts}
 
 
 @bp.get("/admin/notifications/count")
@@ -116,9 +121,10 @@ def change_password():
 
 MANAGEMENT_QUERY = """SELECT users.id, first_name, last_name, email, role, status, users.created_at,
                        updated_at, last_login, a.masked_id, a.user_id AS approved,
-                       nreq.id AS request_id, nreq.declined_at,
+                       nreq.id AS request_id, nreq.declined_at, reg.submitted_mask,
                        EXISTS(SELECT 1 FROM no_id_approvers n WHERE n.user_id = users.id) AS can_approve
                        FROM users LEFT JOIN login_access a ON users.id = a.user_id
+                       LEFT JOIN registrations reg ON users.id = reg.user_id
                        LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
 
 
@@ -180,15 +186,71 @@ def admin_actor(connection, super_only=False):
 
 def save_access(connection, user_id, credentials):
     connection.execute("DELETE FROM no_id_requests WHERE user_id = ?", (user_id,))
+    connection.execute("UPDATE registrations SET submitted_hash = NULL, submitted_mask = NULL WHERE user_id = ?",
+                       (user_id,))
     if credentials is None:
         connection.execute("DELETE FROM login_access WHERE user_id = ?", (user_id,))
     else:
+        connection.execute("DELETE FROM student_directory WHERE email = (SELECT email FROM users WHERE id = ?)", (user_id,))
         connection.execute(
             """INSERT INTO login_access(user_id, id_hash, masked_id) VALUES (?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET id_hash = excluded.id_hash, masked_id = excluded.masked_id""",
             (user_id, *credentials),
         )
     revoke_user_sessions(connection, user_id)
+
+
+@bp.route("/admin/students", methods=["GET", "POST"])
+@roles_required("ADMIN", "SUPER_ADMIN")
+def students():
+    if request.method == "GET":
+        page = request.args.get("page", 1, type=int)
+        if not 1 <= page <= 2**31:
+            abort(400)
+        rows = db().execute(
+            """SELECT id, first_name, last_name, email, masked_id FROM student_directory
+               ORDER BY id DESC LIMIT 51 OFFSET ?""", ((page - 1) * 50,),
+        ).fetchall()
+        return render_template("students.html", students=rows[:50], more=len(rows) > 50, page=page, view="all")
+    try:
+        first, last, email, _ = accounts.profile_fields(request.form)
+        value = accounts.student_id(request.form.get("student_id", ""))
+        credentials = accounts.protected_id(value)
+    except accounts.InvalidAccount as error:
+        abort(400, str(error))
+    with write_transaction() as connection:
+        admin_actor(connection)
+        user = connection.execute(
+            """SELECT u.id, u.first_name, u.last_name, u.role, u.status, r.submitted_hash
+               FROM users u LEFT JOIN registrations r ON r.user_id = u.id WHERE u.email = ?""", (email,),
+        ).fetchone()
+        if user:
+            if (user["role"] != "USER" or user["status"] != "ACTIVE" or not user["submitted_hash"]
+                    or not accounts.names_match(user, first, last)
+                    or not accounts.matches_password(user["submitted_hash"], value)):
+                abort(409, "This email is registered. Review the account in All users.")
+            save_access(connection, user["id"], credentials)
+            return redirect(url_for("users.index", saved=1), code=303)
+        result = connection.execute(
+            """INSERT INTO student_directory(first_name, last_name, email, id_hash, masked_id)
+               VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING""",
+            (first, last, email, *credentials),
+        )
+        if not result.rowcount:
+            abort(409, "This email is already in the student directory.")
+    return redirect(url_for("users.students", saved=1), code=303)
+
+
+@bp.post("/admin/students/<int:entry_id>/remove")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def remove_student_entry(entry_id):
+    if entry_id >= 2**63:
+        abort(404)
+    with write_transaction() as connection:
+        admin_actor(connection)
+        if not connection.execute("DELETE FROM student_directory WHERE id = ?", (entry_id,)).rowcount:
+            abort(404)
+    return redirect(url_for("users.students", saved=1), code=303)
 
 
 @bp.post("/users/admins")
@@ -236,7 +298,7 @@ def no_id_permission(user_id):
 @roles_required("SUPER_ADMIN", "ADMIN")
 def access(user_id):
     mode = request.form.get("id_mode")
-    if mode not in ("id", "none", "pending"):
+    if mode not in ("id", "none", "pending", "submitted"):
         abort(400)
     credentials = None if mode == "pending" else (None, None)
     if mode == "id":
@@ -251,6 +313,13 @@ def access(user_id):
         target = managed_user(connection, user_id)
         if target["role"] != "USER":
             abort(403)
+        if mode == "submitted":
+            submitted = connection.execute(
+                "SELECT submitted_hash, submitted_mask FROM registrations WHERE user_id = ?", (user_id,),
+            ).fetchone()
+            if not submitted or not submitted["submitted_hash"] or target["status"] != "ACTIVE":
+                abort(409, "This request is no longer pending.")
+            credentials = tuple(submitted)
         save_access(connection, user_id, credentials)
     endpoint = "users.center" if request.form.get("source") == "pending" else "users.index"
     return redirect(url_for(endpoint, saved=1), code=303)
@@ -329,8 +398,27 @@ def inbox():
            FROM no_id_requests r JOIN users u ON u.id = r.user_id
            WHERE r.declined_at IS NULL ORDER BY r.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
     ).fetchall()
+    registrations = db().execute(
+        """SELECT u.id, u.first_name, u.last_name, u.email, u.created_at, r.matched, r.submitted_mask"""
+        + UNREAD_REGISTRATIONS + " ORDER BY u.id DESC LIMIT 25 OFFSET ?",
+        (g.user["id"], (page - 1) * 25),
+    ).fetchall()
     return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page,
-                           owner=owner, access_requests=requests)
+                           owner=owner, access_requests=requests, registrations=registrations)
+
+
+@bp.post("/admin/registrations/<int:user_id>/read")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def read_registration(user_id):
+    if user_id >= 2**63:
+        abort(404)
+    with write_transaction() as connection:
+        actor = admin_actor(connection)
+        connection.execute(
+            """INSERT OR IGNORE INTO registration_reads(admin_id, user_id)
+               SELECT ?, user_id FROM registrations WHERE user_id = ?""", (actor["id"], user_id),
+        )
+    return redirect(url_for("users.inbox"), code=303)
 
 
 @bp.post("/admin/notifications/<int:item_id>/read")
@@ -370,6 +458,7 @@ def delete_account(connection, actor, target):
     if actor["role"] != "SUPER_ADMIN" or target["role"] == "SUPER_ADMIN":
         abort(403)
     uid = target["id"]
+    connection.execute("DELETE FROM student_directory WHERE email = ?", (target["email"],))
     connection.execute(
         """UPDATE deletion_requests SET state = 'deleted', decided_at = CURRENT_TIMESTAMP
            WHERE target_id = ? AND state = 'pending'""", (uid,),

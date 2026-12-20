@@ -1,0 +1,35 @@
+{% extends "admin_shell.html" %}
+{% block title %}{{ tr('Student directory') }}{% endblock %}
+{% block content %}
+<section class="account-card account-card-wide">
+    <h2>{{ tr('Student directory') }}</h2>
+    <p class="muted">{{ tr('Add verified student details before signup. A match moves the student to All users. You can also verify a pending account by entering matching details here.') }}</p>
+    {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
+    <form method="post" class="account-form registration-id">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field-grid">
+            <label>{{ tr('First name') }}<input name="first_name" maxlength="80" required></label>
+            <label>{{ tr('Last name') }}<input name="last_name" maxlength="80" required></label>
+            <label>{{ tr('Email') }}<input type="email" name="email" maxlength="254" required></label>
+            <label>{{ tr('Student ID') }}<input type="password" name="student_id" autocomplete="off" minlength="4" maxlength="64" required></label>
+        </div>
+        <button>{{ tr('Add student') }}</button>
+    </form>
+    <h3>{{ tr('Unmatched directory entries') }}</h3>
+    {% for row in students %}
+    <article class="admin-alert">
+        <div><strong>{{ row.first_name }} {{ row.last_name }}</strong><p>{{ row.email }}</p></div>
+        <span class="access-badge">{{ row.masked_id }}</span>
+        <form method="post" action="{{ url_for('users.remove_student_entry', entry_id=row.id) }}"
+              data-confirm="{{ tr('Remove this directory entry?') }} {{ row.email }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button-outline">{{ tr('Remove') }}</button>
+        </form>
+    </article>
+    {% else %}<p class="muted">{{ tr('No unmatched entries.') }}</p>{% endfor %}
+    <div class="actions">
+        {% if page > 1 %}<a href="{{ url_for('users.students', page=page-1) }}">{{ tr('Previous') }}</a>{% endif %}
+        {% if more %}<a href="{{ url_for('users.students', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
+    </div>
+</section>
+{% endblock %}

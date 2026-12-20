@@ -19,9 +19,12 @@ def register():
 
     try:
         fields = accounts.profile_fields(request.form)
+        submitted = request.form.get("student_id", "").strip()
+        if submitted:
+            submitted = accounts.student_id(submitted)
         encoded = accounts.password_hash(request.form.get("password", ""))
-        with write_transaction():
-            accounts.insert_user(fields, encoded)
+        with write_transaction() as connection:
+            matched = accounts.register_student(connection, fields, encoded, submitted)
     except accounts.InvalidAccount as error:
         return render_template("auth.html", mode="register", values=request.form, error=str(error)), 400
     except sqlite3.IntegrityError as error:
@@ -29,7 +32,7 @@ def register():
             raise
         return render_template("auth.html", mode="register", values=request.form,
                                error="This email address is unavailable."), 409
-    return redirect(url_for("auth.login", registered=1), code=303)
+    return redirect(url_for("auth.login", registered="matched" if matched else "pending"), code=303)
 
 
 @bp.errorhandler(403)
@@ -84,7 +87,10 @@ def login():
     if g.user is not None:
         return redirect(url_for("dashboard"))
     if request.method == "GET":
-        notice = "Account created. Ask an administrator to approve your access." if request.args.get("registered") else None
+        notice = {
+            "matched": "Account created. Your student ID matched. Log in as a user with your ID.",
+            "pending": "Account created. Waiting for admin approval. Your details could not be verified automatically.",
+        }.get(request.args.get("registered"))
         if request.args.get("reset") == "1":
             notice = "Password reset successfully. Log in with your new password."
         if request.args.get("retry") == "1":

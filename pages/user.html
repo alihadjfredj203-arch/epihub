@@ -16,6 +16,15 @@
         <dt>{{ tr('Last login (UTC)') }}</dt><dd>{{ account.last_login or tr('Never') }}</dd>
     </dl>
     {% if account.role == 'USER' %}
+    {% if account.submitted_mask and account.status == 'ACTIVE' %}
+    <form class="registration-id" action="{{ url_for('users.access', user_id=account.id) }}" method="post"
+          data-confirm="{{ tr('Approve the submitted ID after verifying this student’s identity?') }} {{ account.email }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <strong>{{ tr('Submitted ID') }} · {{ account.submitted_mask }}</strong>
+        <p>{{ tr('No automatic match. Verify this student’s identity before approving.') }}</p>
+        <button name="id_mode" value="submitted">{{ tr('Approve submitted ID') }}</button>
+    </form>
+    {% endif %}
     {% if account.request_id and not account.declined_at %}
     <p class="notice">{{ tr('Waiting for approval to log in without a student ID') }}</p>
     {{ no_id_actions(account, 'pending') }}

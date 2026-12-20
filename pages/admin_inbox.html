@@ -19,6 +19,23 @@
     </article>
     {% endfor %}
     {% endif %}
+    {% if registrations %}
+    <h3>{{ tr('New registrations') }} · {{ new_accounts }}</h3>
+    {% for item in registrations %}
+    <article class="admin-alert">
+        <div>
+            <span class="access-badge">{{ tr('ID matched at registration' if item.matched else 'Registered without an automatic match') }}</span>
+            <h3><a href="{{ url_for('users.detail', user_id=item.id) }}">{{ item.first_name }} {{ item.last_name }}</a></h3>
+            <p>{{ item.email }}{% if item.submitted_mask %} · {{ item.submitted_mask }}{% endif %}</p>
+            <small>{{ item.created_at }} UTC</small>
+        </div>
+        <form method="post" action="{{ url_for('users.read_registration', user_id=item.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button-outline">{{ tr('Mark read') }}</button>
+        </form>
+    </article>
+    {% endfor %}
+    {% endif %}
     <h3>{{ tr('Deletion requests') }}</h3>
     <p class="muted">{{ tr('Review deletion requests. Approval permanently deletes the account.' if owner else 'Your deletion requests and decisions from the Super Admin appear here.') }}</p>
     {% for item in items %}
@@ -56,7 +73,7 @@
     {% endfor %}
     <div class="actions">
         {% if page > 1 %}<a href="{{ url_for('users.inbox', page=page-1) }}">{{ tr('Previous') }}</a>{% endif %}
-        {% if more or no_id_pending > page * 25 %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
+        {% if more or no_id_pending > page * 25 or new_accounts > page * 25 %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
     </div>
 </section>
 {% endblock %}

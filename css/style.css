@@ -570,6 +570,8 @@ html:has(#documentReader[open]){overflow:hidden}
 .access-choice label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .access-hint{font-size:.83rem;color:var(--muted)}
 .access-hint label{margin-bottom:.4rem}
+.registration-id{display:grid;gap:.55rem;padding:1rem;background:var(--soft);border:1px solid var(--line);border-radius:var(--small-radius);overflow-wrap:anywhere}
+.registration-id button{justify-self:start}
 .account-form:has([name=portal][value=admin]:checked) :is(#loginIdChoice,.access-hint){display:none}
 .access-choice:has(:checked)+.access-hint .id-initial,
 .access-choice:not(:has([value="id"]:checked))+.access-hint .id-required,
