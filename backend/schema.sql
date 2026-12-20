@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS academic_resources (
     owner_id INTEGER NOT NULL REFERENCES users(id),
     title TEXT NOT NULL,
     subject TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL CHECK (kind IN ('Course', 'Tutorial', 'Exam', 'Correction', 'Study guide', 'Project', 'Other')),
     extension TEXT NOT NULL DEFAULT 'pdf',
     shared INTEGER NOT NULL DEFAULT 0 CHECK(shared IN (0,1)),

@@ -3,6 +3,8 @@
     const visibility = element("documentVisibility");
     const filters = element("libraryFilters");
     const results = element("catalogueResults");
+    const levelDialog = element("levelDialog");
+    element("cancelLevel").onclick = () => levelDialog.close();
     const feedback = element("libraryStatus");
     let timer;
     let pending;
@@ -49,7 +51,10 @@
         search(0);
     };
     element("searchDocument").oninput = () => search(250);
-    filters.onchange = () => search(0);
+    element("filterLevel").oninput = () => search(250);
+    filters.onchange = event => {
+        if (event.target.type !== "search") search(0);
+    };
     document.querySelector(".library-sort").onchange = () => search(0);
     const mobile = matchMedia("(max-width: 760px)");
     function fitFilters() {
@@ -59,6 +64,15 @@
     mobile.addEventListener("change", fitFilters);
 
     results.addEventListener("click", async event => {
+        const edit = event.target.closest(".edit-level");
+        if (edit) {
+            const form = levelDialog.querySelector("form");
+            form.action = edit.dataset.url;
+            form.elements.level.value = edit.dataset.level;
+            element("levelTitle").textContent = edit.closest(".resource-card").querySelector("h3").textContent;
+            levelDialog.showModal();
+            return;
+        }
         const favourite = event.target.closest(".favourite");
         if (favourite) {
             const saved = favourite.getAttribute("aria-pressed") !== "true";

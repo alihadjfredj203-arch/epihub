@@ -39,6 +39,8 @@ def init_db():
         if upgrade:
             connection.execute("ALTER TABLE academic_resources RENAME TO private_pdfs")
             connection.execute("DROP INDEX IF EXISTS academic_resources_owner")
+        elif columns and "level" not in columns:
+            connection.execute("ALTER TABLE academic_resources ADD COLUMN level TEXT NOT NULL DEFAULT ''")
         for statement in library.split(";"):
             if statement.strip():
                 connection.execute(statement)

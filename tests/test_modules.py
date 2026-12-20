@@ -568,6 +568,34 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(self.post(alice, url + "/delete").status_code, 303)
         self.assertEqual(bob.get(url).status_code, 404)
 
+    def test_document_level_and_catalogue_upgrade(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        response = self.post(alice, "/resources", title="Optics", subject="Physics", kind="Course",
+                             visibility="shared", level="  Licence L2  ", file=(io.BytesIO(b"Notes"), "a.txt"))
+        self.assertEqual(response.status_code, 303)
+        with self.app.app_context():
+            url = "/resources/" + str(db().execute("SELECT id FROM academic_resources").fetchone()[0])
+        catalogue = bob.get("/resources?level=l2&format=Text").data
+        self.assertIn(b"Licence L2", catalogue)
+        self.assertNotIn(b"edit-level", catalogue)
+        self.assertNotIn(b"Optics", bob.get("/resources?level=M1").data)
+        self.assertEqual(self.post(bob, url + "/level", level="M1").status_code, 404)
+        self.assertEqual(alice.post(url + "/level", data={"level": "M1"}).status_code, 403)
+        self.assertEqual(self.post(alice, url + "/level", level="x" * 81).status_code, 400)
+        self.assertEqual(self.post(alice, url + "/level", level="M1").status_code, 303)
+        self.assertIn(b"Optics", alice.get("/resources?scope=mine&level=m1").data)
+        self.assertEqual(self.post(alice, url + "/level", level="").status_code, 303)
+        self.assertNotIn(b"Optics", bob.get("/resources?level=m1").data)
+        with self.app.app_context():
+            with db() as connection:
+                connection.execute("ALTER TABLE academic_resources DROP COLUMN level")
+            init_db()
+            init_db()
+        self.assertEqual(bob.get(url).data, b"Notes")
+        self.assertIn(b"Add level", alice.get("/resources").data)
+        self.assertEqual(self.post(alice, url + "/level", level="L3").status_code, 303)
+        self.assertIn(b"Optics", bob.get("/resources?level=L3").data)
+
     def test_personal_favourites_respect_document_visibility(self):
         alice, bob = self.student("alice"), self.student("bob")
         self.assertEqual(self.post(alice, "/resources", title="Orbital mechanics", kind="Course",

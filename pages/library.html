@@ -4,7 +4,7 @@
         <button type="button" id="openUpload" aria-haspopup="dialog">{{ icon('upload') }} {{ tr('Add document') }}</button>
     </div>
     {% set message = {'published':'Document published in the catalogue.', 'added':'Document saved privately.',
-                      'private':'Document made private.', 'deleted':'Document removed.'}.get(request.args.get('resource')) %}
+                      'level':'Level updated.', 'private':'Document made private.', 'deleted':'Document removed.'}.get(request.args.get('resource')) %}
     {% if message %}<p class="notice" role="status">{{ tr(message) }}</p>{% endif %}
     <nav class="catalogue-tabs" aria-label="{{ tr('Academic library') }}">
         <a href="{{ url_for('dashboard', _anchor='library') }}" {% if not library.mine %}aria-current="page"{% endif %}>{{ tr('Shared catalogue') }}</a>
@@ -15,6 +15,9 @@
             {% if library.mine %}<input type="hidden" name="scope" value="mine">{% endif %}
             <details open id="filterPanel">
                 <summary>{{ tr('Filters') }}</summary>
+                <label class="level-filter">{{ tr('Filter by level') }}
+                    <input type="search" name="level" id="filterLevel" value="{{ library.level }}" maxlength="80" placeholder="{{ tr('e.g. L1, M2') }}">
+                </label>
                 <label><input type="checkbox" name="favourites" value="1" {% if library.favourites %}checked{% endif %}>{{ tr('Favourites only') }}</label>
                 <fieldset>
                     <legend>{{ tr('Categories') }}</legend>
@@ -47,11 +50,25 @@
             <div id="catalogueResults">{% include "library_results.html" %}</div>
         </div>
     </div>
+    <dialog class="search-dialog" id="levelDialog" aria-labelledby="levelTitle">
+        <form class="module-form" method="post">
+            <h3 id="levelTitle"></h3>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>{{ tr('Intended level (optional)') }}
+                <input name="level" maxlength="80" placeholder="{{ tr('e.g. L1, M2') }}" autofocus>
+            </label>
+            <div class="actions">
+                <button type="button" id="cancelLevel" class="button-outline">{{ tr('Cancel') }}</button>
+                <button type="submit">{{ tr('Save level') }}</button>
+            </div>
+        </form>
+    </dialog>
     <dialog class="search-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
         <form class="module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
             <h3 id="uploadTitle">{{ tr('Add document') }}</h3>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>{{ tr('Title') }}<input name="title" maxlength="100" required></label>
+            <label>{{ tr('Intended level (optional)') }}<input name="level" maxlength="80" placeholder="{{ tr('e.g. L1, M2') }}"></label>
             <div class="field-grid">
                 <label>{{ tr('Subject') }}<input name="subject" maxlength="80" required></label>
                 <label>{{ tr('Category') }}<select name="kind">{% for kind in library.kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>

@@ -69,6 +69,7 @@ def valid_document(ext, data):
 
 
 def catalogue(user_id):
+    level = request.args.get("level", "").strip()[:80]
     mine = request.args.get("scope") == "mine"
     query = request.args.get("resource_q", "").strip()[:100]
     kind = request.args.get("category", "")
@@ -86,6 +87,9 @@ def catalogue(user_id):
         extensions = [ext for group in selected for ext in GROUPS[group]]
         conditions.append("r.extension IN (" + ",".join("?" for _ in extensions) + ")")
         params.extend(extensions)
+    if level:
+        conditions.append("instr(casefold(r.level), ?) > 0")
+        params.append(level.casefold())
     if kind:
         conditions.append("r.kind = ?")
         params.append(kind)
@@ -102,12 +106,12 @@ def catalogue(user_id):
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(pages, max(1, request.args.get("resource_page", 1, type=int)))
     rows = connection.execute(
-        """SELECT r.id, r.title, r.subject, r.kind, r.created_at, r.owner_id, r.shared, r.extension,
+        """SELECT r.id, r.title, r.subject, r.level, r.kind, r.created_at, r.owner_id, r.shared, r.extension,
                   length(r.content) AS size, u.first_name, u.last_name, f.user_id AS favourite""" + source +
         " ORDER BY " + ORDERS[order] + " LIMIT ? OFFSET ?", [*params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
     ).fetchall()
     own_count = connection.execute("SELECT COUNT(*) FROM academic_resources WHERE owner_id = ?", (user_id,)).fetchone()[0]
-    return dict(rows=rows, total=total, mine=mine, query=query, kind=kind, page=page, pages=pages,
+    return dict(rows=rows, total=total, mine=mine, query=query, level=level, kind=kind, page=page, pages=pages,
                 own_count=own_count, kinds=KINDS, formats=FORMATS, groups=GROUPS, selected=selected,
                 orders=ORDERS, order=order, favourites=favourites, offset=(page - 1) * PAGE_SIZE)
 
@@ -122,9 +126,17 @@ def library_redirect(message, mine=False):
     return redirect(url_for("dashboard", resource=message, scope="mine" if mine else None, _anchor="library"), code=303)
 
 
+def document_level():
+    level = request.form.get("level", "").strip()
+    if len(level) > 80 or "\x00" in level:
+        abort(400)
+    return level
+
+
 @bp.post("/resources")
 @login_required
 def upload():
+    level = document_level()
     title = request.form.get("title", "").strip()
     subject = request.form.get("subject", "").strip()
     kind = request.form.get("kind")
@@ -146,12 +158,29 @@ def upload():
         if count >= 100 or total + len(content) > 64 * 1024 * 1024:
             abort(409, "Your library is full. Remove a document before uploading another.")
         connection.execute(
-            """INSERT INTO academic_resources (owner_id, title, subject, kind, content, extension, shared)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (user["id"], title, subject, kind, content, ext, visibility == "shared"),
+            """INSERT INTO academic_resources (owner_id, title, subject, level, kind, content, extension, shared)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user["id"], title, subject, level, kind, content, ext, visibility == "shared"),
         )
         notify(connection, user["id"], "ACADEMIC", f"Added to your academic library: {title}.")
     return library_redirect("published" if visibility == "shared" else "added", visibility == "private")
+
+
+@bp.post("/resources/<int:resource_id>/level")
+@login_required
+def update_level(resource_id):
+    if resource_id >= 2**63 or "level" not in request.form:
+        abort(400)
+    level = document_level()
+    with write_transaction() as connection:
+        owner = require_current_user(connection)["id"]
+        changed = connection.execute(
+            "UPDATE academic_resources SET level = ? WHERE id = ? AND owner_id = ?",
+            (level, resource_id, owner),
+        )
+        if not changed.rowcount:
+            abort(404)
+    return library_redirect("level", True)
 
 
 @bp.post("/resources/<int:resource_id>/visibility")
