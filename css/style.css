@@ -203,6 +203,10 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .day-event>div{flex:1 1 120px}
 .schedule-dialog{width:min(740px,95vw);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);padding:clamp(.9rem,3vw,1.6rem);background:var(--surface);color:var(--ink)}
 .schedule-dialog::backdrop{background:#14121bc2}
+#deleteTimetable,#deleteTimetableError{color:var(--accent)}
+#deleteTimetable:hover{border-color:var(--accent);background:var(--tint)}
+#deleteTimetableDialog .actions{justify-content:flex-end}
+#deleteTimetableDialog p{font-size:.9rem;overflow-wrap:anywhere}
 .file-drop,.preview-event{padding:1rem;border:1px solid var(--line);border-radius:var(--small-radius);background:var(--soft)}
 .file-drop{border:2px dashed var(--accent);cursor:pointer}
 .file-drop.dragging{background:var(--tint)}

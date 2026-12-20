@@ -1,3 +1,17 @@
+<dialog id="deleteTimetableDialog" class="search-dialog" aria-labelledby="deleteTimetableTitle" aria-describedby="timetableWarning">
+    <div class="module-form">
+        <h3 id="deleteTimetableTitle">Delete timetable?</h3>
+        <label>Imported timetable<select id="timetableToDelete"></select></label>
+        <p id="timetableWarning"></p>
+        <p class="muted">This cannot be undone. Other timetables and manually added events will stay in your calendar.</p>
+        <p id="deleteTimetableError" role="alert" hidden></p>
+        <div class="actions">
+            <button type="button" class="button-outline" id="cancelTimetableDelete" autofocus>Cancel</button>
+            <button type="button" id="confirmTimetableDelete">Delete timetable</button>
+        </div>
+    </div>
+</dialog>
+
 <dialog id="timetableDialog" class="schedule-dialog" aria-labelledby="importTitle">
     <div class="section-head">
         <h2 id="importTitle">Import timetable</h2>

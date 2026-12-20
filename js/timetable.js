@@ -35,6 +35,7 @@ async function refreshSchedule() {
     if (version !== calendarVersion) return;
     events = result.events;
     batches = result.batches;
+    element("deleteTimetable").hidden = !batches.length;
     updateCalendar();
 }
 
@@ -46,6 +47,50 @@ async function persist(payload) {
     await refreshSchedule();
     return result;
 }
+
+const deleteDialog = element("deleteTimetableDialog");
+const timetableChoice = element("timetableToDelete");
+const confirmDelete = element("confirmTimetableDelete");
+const cancelDelete = element("cancelTimetableDelete");
+
+function updateDeleteWarning() {
+    const batch = batches.find(item => item.id === Number(timetableChoice.value));
+    confirmDelete.disabled = !batch;
+    statusText("deleteTimetableError", "");
+    statusText("timetableWarning", batch
+        ? `Are you sure you want to delete “${batch.label}”? This removes ${batch.entries} calendar ${batch.entries === 1 ? "entry" : "entries"}, including any edits.`
+        : "Choose the timetable you want to delete.");
+}
+
+element("deleteTimetable").onclick = () => {
+    timetableChoice.replaceChildren(...batches.map(batch => new Option(`${batch.label} (#${batch.id})`, batch.id)));
+    if (batches.length > 1) {
+        timetableChoice.prepend(new Option("Select a timetable", ""));
+        timetableChoice.value = "";
+    }
+    updateDeleteWarning();
+    deleteDialog.showModal();
+};
+timetableChoice.onchange = updateDeleteWarning;
+cancelDelete.onclick = () => deleteDialog.close();
+deleteDialog.oncancel = event => {
+    if (timetableChoice.disabled) event.preventDefault();
+};
+confirmDelete.onclick = async () => {
+    const batch = batches.find(item => item.id === Number(timetableChoice.value));
+    if (!batch) return;
+    confirmDelete.disabled = cancelDelete.disabled = timetableChoice.disabled = true;
+    try {
+        await persist({action:"delete_timetable", id:batch.id, entries:batch.entries, confirmed:true});
+        deleteDialog.close();
+        statusText("importNotice", `Deleted timetable “${batch.label}”.`);
+        if (!batches.length) element("openTimetable").focus();
+    } catch (error) {
+        statusText("deleteTimetableError", error.message);
+    } finally {
+        confirmDelete.disabled = cancelDelete.disabled = timetableChoice.disabled = false;
+    }
+};
 
 function field(container, item, key, title, type = "text", required = false) {
     const label = create("label", title);

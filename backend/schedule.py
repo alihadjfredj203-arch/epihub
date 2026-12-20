@@ -271,7 +271,9 @@ def events():
             item.update(json.loads(item.pop("details")))
             result.append(item)
         batches = db().execute(
-            "SELECT id,label,kind FROM timetable_imports WHERE user_id=? ORDER BY id DESC", (owner,),
+            """SELECT t.id, t.label, t.kind, COUNT(e.id) AS entries
+               FROM timetable_imports t LEFT JOIN calendar_events e ON e.user_id=t.user_id AND e.batch=t.id
+               WHERE t.user_id=? GROUP BY t.id ORDER BY t.id DESC""", (owner,),
         )
         return {"events": result, "batches": [dict(row) for row in batches]}
     try:
@@ -281,6 +283,24 @@ def events():
             owner = require_current_user(connection)["id"]
             if form.get("action") == "import":
                 return bulk(connection, owner, form)
+            if form.get("action") == "delete_timetable":
+                batch = form.get("id")
+                check(form.get("confirmed") is True and type(batch) is int and 0 < batch < 2**63,
+                      "Select and confirm the timetable to delete.")
+                row = connection.execute(
+                    """SELECT COUNT(e.id) FROM timetable_imports t LEFT JOIN calendar_events e
+                       ON e.user_id=t.user_id AND e.batch=t.id WHERE t.user_id=? AND t.id=? GROUP BY t.id""",
+                    (owner, batch),
+                ).fetchone()
+                if not row:
+                    return {"error": "This timetable is no longer available."}, 404
+                if type(form.get("entries")) is not int or row[0] != form["entries"]:
+                    return {"error": "The timetable changed. Refresh the calendar and try again."}, 409
+                # The composite foreign key removes only events belonging to this import.
+                connection.execute(
+                    "DELETE FROM timetable_imports WHERE user_id=? AND id=?", (owner, batch),
+                )
+                return {"count": row[0]}
             if form.get("action") in ("migrate", "personal"):
                 return personal(connection, owner, form)
             check(form.get("action") in ("edit", "delete"))

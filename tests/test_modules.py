@@ -172,6 +172,36 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             self.assertEqual(db().execute("SELECT COUNT(*) FROM calendar_events").fetchone()[0], 2)
 
+    def test_delete_confirmed_timetable_only(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        url = "/schedule/events"
+
+        def submit(**fields):
+            return self.post(alice, url, payload=json.dumps(fields))
+
+        entry = dict(subject="Math", time="08:30", end="10:00", group="A", weekday=0, interval=1)
+        submit(action="import", kind="Class", group="A", label="Term", first="2026-11-02",
+               last="2026-11-09", events=[entry])
+        submit(action="import", kind="Exam", group="A", label="Finals",
+               events=[dict(entry, subject="Exam", date="2026-11-12")])
+        submit(action="personal", events=[dict(entry, subject="Personal", type="Class", date="2026-11-10")])
+        before = alice.get(url).json
+        exams, term = before["batches"]
+        self.assertEqual(term["entries"], 2)
+        fields = dict(action="delete_timetable", id=term["id"], entries=2, confirmed=True)
+        self.assertEqual(alice.post(url, data={"payload": json.dumps(fields)}).status_code, 403)
+        self.assertEqual(self.post(bob, url, payload=json.dumps(fields)).status_code, 404)
+        self.assertEqual(submit(**dict(fields, confirmed=False)).status_code, 400)
+        self.assertEqual(submit(**dict(fields, entries=1)).status_code, 409)
+        self.assertEqual(alice.get(url).json, before)
+        self.assertEqual(submit(**fields).json, {"count": 2})
+        remaining = alice.get(url).json
+        self.assertEqual(remaining["batches"], [exams])
+        self.assertEqual([item["subject"] for item in remaining["events"]], ["Personal", "Exam"])
+        self.assertEqual(submit(**fields).status_code, 404)
+        self.assertEqual(submit(**dict(fields, id=exams["id"], entries=1)).status_code, 200)
+        self.assertEqual(alice.get(url).json["batches"], [])
+
     def test_timetable_recurrence_ownership_and_atomic_replacement(self):
         alice = self.student("alice")
         bob = self.student("bob")
