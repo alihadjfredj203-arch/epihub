@@ -86,9 +86,27 @@
             <form id="walletForm" class="panel module-form" method="post" action="{{ url_for('wallet.record') }}" data-import="{{ url_for('wallet.import_browser') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <h3>Record a transaction</h3>
+                <div class="field-grid">
                 <label>Description<input type="text" id="description" maxlength="100" required></label>
-                <div class="field-grid"><label>Amount (TND)<input type="number" id="amount" min="0.001" max="1000000" step="0.001" required></label>
                 <label>Type<select id="type"><option value="expense">Expense</option><option value="income">Recharge</option></select></label></div>
+                <div class="transaction-heading">
+                    <strong>Amount (TND)</strong>
+                    <button type="button" class="button-plain" id="toggleEntry">Enter exact amount</button>
+                </div>
+                <div class="transaction-picker" id="transactionPicker">
+                    <output id="transactionRange" for="transactionLow transactionHigh"></output>
+                    <div class="amount-slider">
+                        <input type="range" id="transactionLow" min="0" max="500" value="0" aria-label="Minimum transaction amount in TND">
+                        <input type="range" id="transactionHigh" min="0" max="500" value="500" aria-label="Maximum transaction amount in TND">
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="button-outline" id="resetEntry">Reset</button>
+                        <button type="button" id="applyEntry">Apply</button>
+                    </div>
+                </div>
+                <label id="exactEntry" hidden><span id="entryHint">Exact amount (TND)</span>
+                    <input type="number" id="amount" min="0.001" max="1000000" step="0.001" inputmode="decimal">
+                </label>
                 <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
             </form>
         </div>
@@ -105,6 +123,21 @@
                         <option value="custom">Custom date range</option>
                     </select>
                 </label>
+                <div class="amount-filter">
+                    <label for="amountToggle">Amount (TND)</label>
+                    <button id="amountToggle" type="button" class="button-outline" aria-controls="amountPanel" aria-expanded="false" disabled>All amounts</button>
+                    <div id="amountPanel" class="panel" hidden>
+                        <output id="amountRange" for="amountLow amountHigh"></output>
+                        <div class="amount-slider">
+                            <input id="amountLow" type="range" min="0" aria-label="Minimum amount in TND">
+                            <input id="amountHigh" type="range" min="0" aria-label="Maximum amount in TND">
+                        </div>
+                        <div class="actions">
+                            <button class="button-outline" type="button" id="resetAmount">Reset filter</button>
+                            <button type="button" id="applyAmount">Apply</button>
+                        </div>
+                    </div>
+                </div>
                 <div id="historyDates" hidden>
                     <label>From<input id="historyFrom" type="date" required></label>
                     <label>To<input id="historyTo" type="date" required></label>

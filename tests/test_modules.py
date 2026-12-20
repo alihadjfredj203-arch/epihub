@@ -248,6 +248,15 @@ class ModuleTests(unittest.TestCase):
         updated = alice.get(url).get_json()
         self.assertEqual(updated["summary"]["balance"], 16875)
         self.assertEqual(updated["transactions"][0]["description"], "Lunch")
+        filtered = alice.get(f"{url}?min_amount=2000&max_amount=3125").get_json()
+        self.assertEqual(filtered["max_millimes"], 3125)
+        self.assertEqual(filtered["summary"], updated["summary"])
+        self.assertEqual([row["description"] for row in filtered["transactions"]], ["Lunch", "Old"])
+        exact = alice.get(f"{url}?period=today&min_amount=1000&max_amount=1000&page=2").get_json()
+        self.assertEqual((exact["total"], len(exact["transactions"])), (7, 2))
+        self.assertEqual(bob.get(url).get_json()["max_millimes"], 0)
+        for bounds in ["min_amount=1", "min_amount=-1&max_amount=2", "min_amount=2&max_amount=1"]:
+            self.assertEqual(alice.get(f"{url}?{bounds}").status_code, 400)
 
     def proposal(self, client, target, offer, contact=""):
         self.assertEqual(self.post(client, "/marketplace/propose", listing=target,

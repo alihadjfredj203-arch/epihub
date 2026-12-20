@@ -61,6 +61,125 @@ const historyDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "sh
 let historyRequest;
 let requestId = crypto.randomUUID();
 
+const amountToggle = element("amountToggle");
+const amountPanel = element("amountPanel");
+const amountLow = element("amountLow");
+const amountHigh = element("amountHigh");
+const amountFormat = new Intl.NumberFormat("en", {maximumFractionDigits: 3});
+const amountInput = element("amount");
+const entryLow = element("transactionLow");
+const entryHigh = element("transactionHigh");
+const picker = element("transactionPicker");
+let amountFilter = null;
+let amountMaximum = 0;
+
+function bindAmountRange(low, high, output, scale) {
+    function render() {
+        const start = amountFormat.format(low.valueAsNumber / scale);
+        const end = amountFormat.format(high.valueAsNumber / scale);
+        output.value = `${start} – ${end} TND`;
+        low.setAttribute("aria-valuetext", `${start} TND`);
+        high.setAttribute("aria-valuetext", `${end} TND`);
+        // Reserve a thumb width for each handle so equal values stay draggable.
+        const offset = fraction => `calc(12px + (100% - 48px) * ${fraction})`;
+        low.parentElement.style.setProperty("--start", offset(low.valueAsNumber / low.max));
+        low.parentElement.style.setProperty("--end", offset(1 - high.valueAsNumber / high.max));
+    }
+    low.addEventListener("input", () => {
+        low.value = Math.min(low.valueAsNumber, high.valueAsNumber);
+        render();
+    });
+    high.addEventListener("input", () => {
+        high.value = Math.max(high.valueAsNumber, low.valueAsNumber);
+        render();
+    });
+    return render;
+}
+
+const renderAmountRange = bindAmountRange(amountLow, amountHigh, element("amountRange"), 1000);
+const renderEntryRange = bindAmountRange(entryLow, entryHigh, element("transactionRange"), 1);
+
+function showEntryRange() {
+    picker.hidden = false;
+    element("addTransaction").hidden = true;
+    element("exactEntry").hidden = true;
+    element("toggleEntry").textContent = "Enter exact amount";
+    amountInput.required = false;
+    amountInput.value = "";
+    renderEntryRange();
+}
+
+function enterAmount(useRange) {
+    const low = useRange ? Math.max(0.001, entryLow.valueAsNumber) : 0.001;
+    const high = useRange ? entryHigh.valueAsNumber : 1000000;
+    picker.hidden = true;
+    element("addTransaction").hidden = false;
+    element("exactEntry").hidden = false;
+    element("toggleEntry").textContent = "Choose range";
+    element("entryHint").textContent = useRange
+        ? `Exact amount (${element("transactionRange").value})` : "Exact amount (TND)";
+    amountInput.min = low;
+    amountInput.max = high;
+    amountInput.required = true;
+    amountInput.value = low === high ? low : "";
+    amountInput.focus();
+}
+
+element("toggleEntry").addEventListener("click", () => {
+    if (picker.hidden) showEntryRange();
+    else enterAmount(false);
+});
+element("resetEntry").addEventListener("click", () => {
+    entryLow.value = entryLow.defaultValue;
+    entryHigh.value = entryHigh.defaultValue;
+    renderEntryRange();
+});
+entryHigh.addEventListener("input", () => {
+    if (entryHigh.valueAsNumber === 0) {
+        entryHigh.value = 1;
+        renderEntryRange();
+    }
+});
+element("applyEntry").addEventListener("click", () => enterAmount(true));
+walletForm.addEventListener("reset", () => queueMicrotask(showEntryRange));
+showEntryRange();
+
+function showAmountPanel(open) {
+    amountPanel.hidden = !open;
+    amountToggle.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    amountLow.max = amountHigh.max = amountMaximum;
+    amountLow.value = amountFilter?.low ?? 0;
+    amountHigh.value = amountFilter?.high ?? amountMaximum;
+    renderAmountRange();
+    amountLow.focus();
+}
+
+function setAmountFilter(filter) {
+    amountFilter = filter;
+    amountToggle.textContent = filter ? element("amountRange").value : "All amounts";
+    showAmountPanel(false);
+    amountToggle.focus();
+    loadHistory();
+}
+
+amountToggle.addEventListener("click", () => showAmountPanel(amountPanel.hidden));
+element("applyAmount").addEventListener("click", () => {
+    const low = amountLow.valueAsNumber;
+    const high = amountHigh.valueAsNumber;
+    setAmountFilter(low === 0 && high === amountMaximum ? null : {low, high});
+});
+element("resetAmount").addEventListener("click", () => setAmountFilter(null));
+document.addEventListener("click", event => {
+    if (!amountPanel.hidden && !event.target.closest(".amount-filter")) showAmountPanel(false);
+});
+amountToggle.parentElement.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+        showAmountPanel(false);
+        amountToggle.focus();
+    }
+});
+
 function updateSummary(summary) {
     const balance = money.format(summary.balance / 1000);
     element("balance").textContent = balance;
@@ -89,7 +208,8 @@ function displayHistory(result) {
     pageBar.replaceChildren();
     pageBar.hidden = !total;
     if (!total) {
-        historyStatus.textContent = period.value === "all" ? "No transactions recorded yet." : "No transactions match these dates.";
+        historyStatus.textContent = amountFilter ? "No transactions match these filters."
+            : period.value === "all" ? "No transactions recorded yet." : "No transactions match these dates.";
         return;
     }
     const first = (page - 1) * size + 1;
@@ -124,6 +244,10 @@ async function loadHistory(page = 1) {
     const invalid = incomplete || reversed;
     url.searchParams.set("period", invalid ? "all" : period.value);
     url.searchParams.set("page", page);
+    if (amountFilter) {
+        url.searchParams.set("min_amount", amountFilter.low);
+        url.searchParams.set("max_amount", amountFilter.high);
+    }
     if (custom && !invalid) {
         url.searchParams.set("from", fromDate.value);
         url.searchParams.set("to", toDate.value);
@@ -138,6 +262,8 @@ async function loadHistory(page = 1) {
         if (!response.ok) throw new Error("Could not load transactions. Reset filters to retry.");
         const result = await response.json();
         updateSummary(result.summary);
+        amountMaximum = result.max_millimes;
+        amountToggle.disabled = !amountMaximum;
         if (invalid) {
             historyStatus.textContent = incomplete ? "Choose both dates." : "From must be on or before To.";
             return;
@@ -155,7 +281,7 @@ for (const field of [period, fromDate, toDate]) {
 element("resetHistory").addEventListener("click", () => {
     period.value = "all";
     fromDate.value = toDate.value = "";
-    loadHistory();
+    setAmountFilter(null);
 });
 
 async function walletPost(url, fields) {
@@ -173,6 +299,10 @@ async function walletPost(url, fields) {
 walletForm.addEventListener("input", () => { requestId = crypto.randomUUID(); });
 walletForm.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!picker.hidden) {
+        enterAmount(true);
+        return;
+    }
     const feedback = element("walletFeedback");
     feedback.hidden = false;
     const description = element("description").value.trim();

@@ -52,11 +52,12 @@ def period_bounds(period, today):
 def summary(connection, user_id):
     totals = connection.execute(
         """SELECT COUNT(*) AS count,
+                  COALESCE(MAX(ABS(amount_millimes)), 0) AS max_millimes,
                   COALESCE(SUM(CASE WHEN amount_millimes < 0 THEN -amount_millimes END), 0) AS expenses,
                   COALESCE(SUM(CASE WHEN amount_millimes > 0 THEN amount_millimes END), 0) AS recharges,
-                  COALESCE((SELECT SUM(opening_millimes) FROM wallet_imports WHERE user_id = :user), 0)
+                  COALESCE((SELECT SUM(opening_millimes) FROM wallet_imports WHERE user_id = ?), 0)
                       + COALESCE(SUM(amount_millimes), 0) AS balance
-           FROM wallet_transactions WHERE user_id = :user""", {"user": user_id},
+           FROM wallet_transactions WHERE user_id = ?""", (user_id, user_id),
     ).fetchone()
     return dict(totals)
 
@@ -72,13 +73,22 @@ def history():
     if start:
         where += " AND recorded_on BETWEEN ? AND ?"
         params.extend([start.isoformat(), end.isoformat()])
+    filtered = "min_amount" in request.args or "max_amount" in request.args
+    if filtered:
+        low = request.args.get("min_amount", type=int)
+        high = request.args.get("max_amount", type=int)
+        if low is None or high is None or not 0 <= low <= high <= 10**12:
+            abort(400, "Choose a valid amount range in millimes.")
+        where += " AND ABS(amount_millimes) BETWEEN ? AND ?"
+        params.extend([low, high])
 
     # Read the total and the page from the same snapshot, even during a concurrent write.
     with db() as connection:
         connection.execute("BEGIN")
         totals = summary(connection, user_id)
+        maximum = totals.pop("max_millimes")
         count = totals["count"]
-        if start:
+        if start or filtered:
             count = connection.execute(f"SELECT COUNT(*) FROM wallet_transactions WHERE {where}", params).fetchone()[0]
         pages = (count + PAGE_SIZE - 1) // PAGE_SIZE
         page = max(1, min(page, pages))
@@ -87,7 +97,7 @@ def history():
                 WHERE {where} ORDER BY recorded_on DESC, id DESC LIMIT ? OFFSET ?""",
             [*params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
         ).fetchall()
-    return dict(summary=totals, transactions=[dict(row) for row in rows], total=count,
+    return dict(summary=totals, max_millimes=maximum, transactions=[dict(row) for row in rows], total=count,
                 page=page, pages=pages, page_size=PAGE_SIZE)
 
 
