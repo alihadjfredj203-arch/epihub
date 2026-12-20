@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Wallet payment | EPIHUB</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="payment-page">
+    <main class="panel">
+        <p class="eyebrow">EPIHUB · Campus wallet</p>
+        {% if stage == 'code' %}
+        <h1>Enter your payment code</h1>
+        <p class="muted">Use the four digits shown on your computer.</p>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        <form method="post" class="module-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Payment code<input name="code" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required></label>
+            <button name="action" value="verify">Review payment</button>
+        </form>
+        {% elif stage == 'review' %}
+        <h1>Do you confirm the payment?</h1>
+        <strong class="payment-total">{{ amount }} TND</strong>
+        <p class="muted">Confirm only if you started this payment. It deducts the amount from the Campus Wallet tracker. No real money moves.</p>
+        <form method="post" class="actions">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button-outline" name="action" value="decline">Decline</button>
+            <button name="action" value="confirm">Confirm payment</button>
+        </form>
+        {% elif stage == 'paid' %}
+        <h1>Payment confirmed</h1>
+        <strong class="payment-total">{{ amount }} TND</strong>
+        <p>Recorded in Campus Wallet. You can close this page.</p>
+        {% else %}
+        <h1>{{ {'expired':'Link expired or unavailable', 'cancelled':'Payment cancelled', 'declined':'Payment declined'}[stage] }}</h1>
+        <p>Check your wallet on your computer before starting another payment.</p>
+        {% endif %}
+    </main>
+</body>
+</html>

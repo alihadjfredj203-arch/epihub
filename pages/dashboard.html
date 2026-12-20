@@ -81,6 +81,7 @@
                 <span class="tile-icon">{{ icon('wallet') }}</span><p>Tracked balance</p>
                 <strong id="balance">—</strong><p>All transactions</p>
                 <button class="button-light" id="openDemo" type="button" aria-haspopup="dialog" disabled>Top up wallet</button>
+                <button id="openPayment" type="button" aria-haspopup="dialog" disabled>Pay with my wallet</button>
             </article>
             <article class="panel"><h3>Spending summary</h3>
                 <div class="chart-line"><label for="spendingMeter">Expenses <strong id="expenses">—</strong></label><meter id="spendingMeter" min="0" max="1" value="0"></meter></div>
@@ -105,6 +106,27 @@
                 <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
             </form>
         </div>
+        <dialog id="paymentDialog" class="search-dialog" aria-labelledby="paymentTitle">
+            <h3 id="paymentTitle">Pay with my wallet</h3>
+            <form id="paymentForm" class="module-form" action="{{ url_for('payments.start') }}" method="post">
+                <label>Payment amount (TND)<input type="number" id="paymentAmount" min="0.001" step="0.001" max="1000000" inputmode="decimal" required></label>
+                <p class="muted">Choose how to confirm on your phone. This records an expense in your wallet tracker.</p>
+                <div class="actions">
+                    <button type="submit" value="qr">QR code</button>
+                    <button type="submit" value="code" class="button-outline">4-digit code</button>
+                </div>
+            </form>
+            <div id="paymentPending" hidden>
+                <strong class="payment-total" id="paymentTotal"></strong>
+                <img id="paymentQr" alt="Scan to review this wallet payment" hidden>
+                <strong id="paymentCode" hidden></strong>
+                <p id="paymentInstructions"></p>
+                <a id="paymentLink" target="_blank" rel="noopener noreferrer"></a>
+                <p class="muted">Keep this link private. It expires in <span id="paymentTimer"></span>.</p>
+            </div>
+            <p id="paymentStatus" role="status"></p>
+            <button id="closePayment" type="button" class="button-outline">Cancel</button>
+        </dialog>
         <dialog id="demoDialog" class="search-dialog" aria-labelledby="demoTitle" aria-describedby="demoNote">
             <form id="demoForm" class="module-form" method="post" autocomplete="off" action="{{ url_for('wallet.demo_recharge') }}" data-register="{{ url_for('wallet.register_demo_card') }}">
                 <h3 id="demoTitle">Top up wallet</h3>
@@ -271,5 +293,6 @@
     <noscript><p class="notice">Enable JavaScript to use the personal wallet and schedule.</p></noscript>
 </div>
 <script src="{{ url_for('js', filename='script.js') }}" defer></script>
+<script src="{{ url_for('js', filename='payments.js') }}" defer></script>
 <script src="{{ url_for('js', filename='timetable.js') }}" defer></script>
 {% endblock %}

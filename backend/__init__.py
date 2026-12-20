@@ -9,7 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, exchange, notifications, resources, security, users, wallet
 from .bootstrap import init_super_admin
 from .db import close_db, db, init_db
-from . import schedule
+from . import payments, schedule
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -64,6 +64,8 @@ def create_app(config=None):
     app.register_blueprint(notifications.bp)
     app.register_blueprint(resources.bp)
     app.register_blueprint(wallet.bp)
+    app.register_blueprint(payments.bp)
+    app.register_blueprint(payments.phone)
     app.register_blueprint(schedule.bp)
     app.add_url_rule("/pages/marketplace.html", "marketplace", exchange.index)
     app.cli.add_command(init_super_admin)

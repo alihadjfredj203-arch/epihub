@@ -12,6 +12,7 @@ from PIL import Image
 
 from backend import create_app
 from backend.db import db, init_db
+from backend.local import phone_app
 
 PASSWORD = "This is a test passphrase"
 MARKET = "/pages/marketplace.html"
@@ -340,6 +341,68 @@ class ModuleTests(unittest.TestCase):
         cards = alice.get("/wallet/demo-card").get_json()["cards"]
         self.assertEqual(len(cards), 1)
         self.assertEqual((cards[0]["demo_number"], cards[0]["revision"]), ("DEMO-12345678", 3))
+
+    def test_wallet_phone_payment(self):
+        alice = self.student("alice")
+        bob = self.student("bob")
+        phone = phone_app(self.app.config["DATABASE"], "localhost").test_client()
+        self.assertEqual(phone.get("/pages/dashboard.html").status_code, 404)
+        history = "/wallet/transactions"
+        start = "/wallet/payments"
+        self.assertEqual(self.post(alice, start, method="qr", amount=1).status_code, 409)
+        self.post(alice, history, type="income", description="Test", amount=50, request_id=str(uuid4()))
+        self.assertEqual(alice.post(start, data=dict(method="qr", amount=1)).status_code, 403)
+        qr = self.post(alice, start, method="qr", amount="12.345").get_json()
+        self.assertEqual(alice.get(qr["qr"]).mimetype, "image/png")
+        self.assertEqual(bob.get(qr["status"]).status_code, 404)
+        self.assertEqual(bob.get(qr["qr"]).status_code, 404)
+        link = qr["link"]
+        self.assertIn(b"Do you confirm the payment?", phone.get(link).data)
+        self.assertEqual(phone.post(link, data={"action": "confirm"}).status_code, 403)
+        token = self.token(phone, link)
+        self.assertEqual(alice.get(history).get_json()["summary"]["balance"], 50000)
+        for _ in range(2):
+            self.assertIn(b"Payment confirmed", self.post(phone, link, token, action="confirm").data)
+        self.assertEqual(alice.get(qr["status"]).get_json()["state"], "paid")
+        self.assertEqual(alice.get(history).get_json()["summary"]["balance"], 37655)
+        code = self.post(alice, start, method="code", amount=10).get_json()
+        self.assertRegex(code["code"], r"^\d{4}$")
+        link = code["link"]
+        self.assertIn(b"Enter your payment code", self.post(phone, link, token, action="confirm").data)
+        self.assertIn(b"Incorrect code", self.post(phone, link, token, action="verify", code="wrong").data)
+        result = self.post(phone, link, token, action="verify", code=code["code"])
+        self.assertIn(b"Do you confirm the payment?", result.data)
+        self.assertIn(b"Enter your payment code", self.app.test_client().get(link).data)
+        self.assertEqual(alice.get(code["status"]).get_json()["state"], "pending")
+        self.assertIn(b"Payment declined", self.post(phone, link, token, action="decline").data)
+        self.assertEqual(alice.get(history).get_json()["summary"]["balance"], 37655)
+
+    def test_payment_cancellation_expiry_and_balance_recheck(self):
+        alice = self.student("alice")
+        phone = self.app.test_client()
+        history = "/wallet/transactions"
+        self.post(alice, history, type="income", description="Test", amount=50, request_id=str(uuid4()))
+
+        def start(method="qr"):
+            return self.post(alice, "/wallet/payments", method=method, amount=40).get_json()
+
+        payment = start()
+        token = self.token(phone, payment["link"])
+        self.post(alice, payment["status"], action="cancel")
+        self.assertIn(b"Payment cancelled", self.post(phone, payment["link"], token, action="confirm").data)
+        payment = start("code")
+        for _ in range(5):
+            self.post(phone, payment["link"], token, action="verify", code="invalid")
+        self.assertEqual(alice.get(payment["status"]).get_json()["state"], "cancelled")
+        payment = start()
+        with self.app.app_context():
+            with db() as connection:
+                connection.execute("UPDATE wallet_payments SET expires_at = 0")
+        self.assertIn(b"Link expired", self.post(phone, payment["link"], token, action="confirm").data)
+        payment = start()
+        self.post(alice, history, type="expense", description="Book", amount=20, request_id=str(uuid4()))
+        self.assertIn(b"Payment declined", self.post(phone, payment["link"], token, action="confirm").data)
+        self.assertEqual(alice.get(history).get_json()["summary"]["balance"], 30000)
 
     def test_clear_wallet_history(self):
         alice = self.student("alice")

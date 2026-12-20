@@ -287,6 +287,7 @@ async function walletPost(url, fields) {
         const details = await response.json().catch(() => ({}));
         throw new Error(details.error || "Could not update your wallet. Refresh and try again.");
     }
+    return response;
 }
 
 const demoDialog = element("demoDialog");
@@ -578,6 +579,7 @@ async function initializeWallet() {
     await loadHistory();
     element("addTransaction").disabled = false;
     element("openDemo").disabled = false;
+    element("openPayment").disabled = false;
 }
 
 const viewButtons = Array.from(document.querySelectorAll("[data-view]")).filter(button => button.tagName === "BUTTON");

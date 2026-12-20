@@ -1,0 +1,110 @@
+(() => {
+    const dialog = element("paymentDialog");
+    const form = element("paymentForm");
+    const close = element("closePayment");
+    const pending = element("paymentPending");
+    const status = element("paymentStatus");
+    let current;
+    let timer;
+
+    element("openPayment").addEventListener("click", () => {
+        form.reset();
+        form.hidden = false;
+        pending.hidden = true;
+        close.textContent = "Cancel";
+        status.textContent = "";
+        dialog.showModal();
+    });
+
+    function finish(state) {
+        clearTimeout(timer);
+        current = null;
+        pending.hidden = true;
+        element("paymentQr").removeAttribute("src");
+        element("paymentCode").textContent = "";
+        element("paymentLink").removeAttribute("href");
+        element("paymentLink").textContent = "";
+        status.textContent = {
+            paid: "Payment confirmed. Your wallet has been updated.",
+            declined: "Payment declined. No funds were deducted.",
+            cancelled: "Payment cancelled. No funds were deducted.",
+            expired: "Payment expired. Check your wallet before trying again."
+        }[state];
+        close.textContent = "Done";
+        close.focus();
+        if (state === "paid") clearFeedback.hidden = true;
+        loadHistory();
+    }
+
+    async function checkPayment(payment, cancel = false) {
+        try {
+            const response = cancel
+                ? await walletPost(payment.status, {action: "cancel"})
+                : await fetch(payment.status);
+            if (current !== payment) return;
+            if (response.status === 404) return finish("expired");
+            if (!response.ok || response.redirected) throw new Error();
+            const {state} = await response.json();
+            if (current !== payment) return;
+            if (state !== "pending") return finish(state);
+            status.textContent = "Waiting for confirmation…";
+        } catch {
+            if (current !== payment) return;
+            status.textContent = cancel ? "Could not verify cancellation. Try again." : "Connection interrupted. Retrying…";
+        }
+        if (current !== payment) return;
+        const seconds = Math.max(0, Math.ceil((payment.deadline - Date.now()) / 1000));
+        if (!seconds) return finish("expired");
+        element("paymentTimer").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        clearTimeout(timer);
+        timer = setTimeout(() => checkPayment(payment), 1500);
+    }
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (current || close.disabled) return;
+        const amount = element("paymentAmount").value;
+        const method = event.submitter?.value || "qr";
+        close.disabled = true;
+        form.hidden = true;
+        status.textContent = "Preparing payment…";
+        try {
+            const response = await walletPost(form.action, {amount, method});
+            current = await response.json();
+            current.deadline = Date.now() + current.seconds * 1000;
+            element("paymentTotal").textContent = money.format(Number(amount));
+            element("paymentQr").hidden = !current.qr;
+            if (current.qr) element("paymentQr").src = current.qr;
+            element("paymentCode").hidden = !current.code;
+            element("paymentCode").textContent = current.code || "";
+            const link = element("paymentLink");
+            link.href = link.textContent = current.link;
+            const local = ["127.0.0.1", "localhost"].includes(link.hostname);
+            element("paymentInstructions").textContent = local
+                ? "Local preview. Open the link on this computer. Phone access requires the Wi-Fi launcher."
+                : current.qr ? "Scan with your phone on the same Wi-Fi to review the payment."
+                    : "Open this link on your phone on the same Wi-Fi, then enter the four digits above.";
+            pending.hidden = false;
+            close.textContent = "Cancel payment";
+            element("paymentTimer").textContent = "5:00";
+            checkPayment(current);
+        } catch (error) {
+            form.hidden = false;
+            status.textContent = error.message;
+        } finally {
+            close.disabled = false;
+        }
+    });
+
+    close.addEventListener("click", async () => {
+        if (!current) return dialog.close();
+        close.disabled = true;
+        clearTimeout(timer);
+        await checkPayment(current, true);
+        close.disabled = false;
+    });
+    dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        close.click();
+    });
+})();

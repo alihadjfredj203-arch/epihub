@@ -24,6 +24,19 @@ New installations use `instance/epihub.sqlite3`. Existing installations automati
 
 `EPIHUB_LOCAL_HTTP=1` is for local development on loopback. For deployment, omit that setting so cookies require HTTPS, use a production WSGI server with HTTPS, and set `EPIHUB_TRUSTED_HOSTS` to the comma-separated public hostnames. When deploying behind a reverse proxy, configure the deployment to provide a trustworthy client address for IP throttling. [Flask deployment guide](https://flask.palletsprojects.com/en/stable/deploying/)
 
+## Confirm a wallet payment on a phone
+
+On a trusted private Wi-Fi network, connect the computer and phone to the same network. Stop the usual Flask server and start both local listeners from the project folder in PowerShell.
+
+```powershell
+$wifi = (Get-NetIPConfiguration -InterfaceAlias "Wi-Fi").IPv4Address.IPAddress
+.\.venv\Scripts\python.exe -m backend.local --phone-ip $wifi
+```
+
+Open the dashboard at <http://127.0.0.1:5000/> on the computer. Choose **Campus wallet → Pay with my wallet**, enter an amount and select QR or four-digit code. Scan the QR on your phone or open the displayed link and enter the code. Review the amount and choose **Confirm payment** or **Decline**. Confirmation records an expense in the tracker. No bank, recipient account or real funds are involved.
+
+The phone listener on port 5056 serves only confirmation pages and their styles and fonts. This local launcher uses HTTP. Use a trusted network and keep the link and code private. Anyone with the QR link can approve the request. Requests last five minutes and end on cancellation or sign-out. A new request replaces any pending request in the same desktop session. Restart the launcher if your Wi-Fi address changes. The standard loopback Flask command supports a same-computer preview.
+
 ## How accounts work
 
 An email address stays reserved for the first account that uses it. That account can switch back to an earlier address. Only the current address works for login and password recovery. Deleting an account leaves its addresses unavailable. SQLite retains a digest of each normalized address for this check. The first upgrade reserves all current addresses and cannot reconstruct earlier addresses that were already removed. Use the Flask database connection for account writes so the SQLite triggers have access to the registered `email_digest` function.

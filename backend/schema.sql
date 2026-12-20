@@ -281,6 +281,18 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
 
 CREATE INDEX IF NOT EXISTS wallet_history ON wallet_transactions(user_id, recorded_on DESC, id DESC);
 
+CREATE TABLE IF NOT EXISTS wallet_payments (
+    token_hash TEXT PRIMARY KEY,
+    session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    amount_millimes INTEGER NOT NULL CHECK(amount_millimes > 0),
+    code_hash TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    verified_session TEXT,
+    expires_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','paid','cancelled','declined'))
+);
+CREATE INDEX IF NOT EXISTS wallet_payment_session ON wallet_payments(session_hash);
+
 -- Older browser wallets could start with a balance before their first transaction.
 CREATE TABLE IF NOT EXISTS wallet_imports (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

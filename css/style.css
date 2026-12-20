@@ -235,6 +235,21 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .balance-panel strong{font:800 clamp(1.5rem,3vw,2.2rem)/1.1 var(--heading)}
 .balance-panel p{color:#ffe3e6}
 #openDemo{margin-top:1rem;justify-self:start}
+#openPayment{justify-self:start;border-color:#ffffff85;background:transparent}
+#openPayment:hover{background:#ffffff22}
+#paymentDialog,.payment-page main{width:min(440px,calc(100% - 2rem))}
+#paymentDialog[open],.payment-page main,#paymentPending{display:grid;gap:1rem}
+#paymentDialog .actions button,.payment-page button{flex:1 1 auto}
+#paymentDialog p,.payment-page p:not(.eyebrow){font-size:.9rem}
+#paymentPending{text-align:center;gap:.7rem;min-width:0}
+#paymentStatus:empty{display:none}
+#paymentQr{width:min(100%,235px);margin:auto;image-rendering:pixelated}
+#paymentCode{font:750 2.3rem var(--heading);letter-spacing:.18em;background:var(--tint);border-radius:var(--small-radius);padding:.6rem}
+#paymentLink{overflow-wrap:anywhere}
+.payment-page{min-height:100dvh;display:grid;place-items:center;padding-block:1rem}
+.payment-page h1{font-size:1.5rem}
+.payment-total{font:750 1.7rem var(--heading);color:var(--accent);overflow-wrap:anywhere}
+.payment-page input[name=code]{letter-spacing:.5em;font-size:1.4rem;text-align:center}
 #demoDialog{width:min(440px,calc(100% - 2rem))}
 #demoForm p{font-size:.875rem}
 #demoSetup{display:grid;gap:.8rem;min-width:0;padding:0;margin:0;border:0}
