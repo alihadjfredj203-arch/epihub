@@ -102,23 +102,105 @@
         }
         const preview = event.target.closest("a[data-preview]");
         if (!preview) return;
-        const tab = window.open("about:blank", "_blank");
-        if (!tab) return;
         event.preventDefault();
-        tab.opener = null;
-        tab.document.body.textContent = tr("Loading document…");
-        try {
-            const response = await fetch(preview.href);
-            if (!response.ok || response.redirected) throw new Error();
-            const types = {pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp"};
-            const type = types[preview.dataset.preview] || "text/plain;charset=utf-8";
-            const url = URL.createObjectURL(new Blob([await response.blob()], {type}));
-            tab.location.replace(url);
-            setTimeout(() => URL.revokeObjectURL(url), 120000);
-        } catch {
-            tab.close();
-            feedback.hidden = false;
-            feedback.textContent = tr("Could not open this document. Try downloading it.");
-        }
+        openReader(preview);
     });
+
+    const reader = element("documentReader");
+    const canvas = reader.querySelector(".reader-canvas");
+    const picture = element("readerImage");
+    const text = element("readerText");
+    const status = element("readerStatus");
+    const previous = element("readerPrev");
+    const next = element("readerNext");
+    const download = element("readerDownload");
+    let request, objectUrl, format, page, total, zoom;
+
+    function clearPage() {
+        request?.abort();
+        picture.hidden = text.hidden = true;
+        picture.removeAttribute("src");
+        text.textContent = "";
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+    }
+
+    function setZoom(value) {
+        zoom = Math.max(50, Math.min(250, value));
+        element("readerMinus").disabled = zoom === 50;
+        element("readerPlus").disabled = zoom === 250;
+        element("readerZoom").textContent = zoom + "%";
+        picture.style.width = zoom + "%";
+        text.style.fontSize = zoom + "%";
+    }
+
+    function openReader(link) {
+        format = link.dataset.preview;
+        total = 1;
+        download.href = link.href;
+        picture.alt = element("readerTitle").textContent = link.closest(".resource-card").querySelector("h3").textContent;
+        element("readerCaption").textContent = link.dataset.caption;
+        element("readerFormat").textContent = format.toUpperCase();
+        element("readerPages").hidden = format !== "pdf";
+        setZoom(100);
+        reader.showModal();
+        showPage(1);
+    }
+
+    async function showPage(number) {
+        clearPage();
+        request = new AbortController();
+        const {signal} = request;
+        page = number;
+        previous.disabled = next.disabled = true;
+        const count = element("readerCount");
+        count.textContent = "";
+        status.hidden = false;
+        status.textContent = tr("Loading document?");
+        const pdf = format === "pdf";
+        try {
+            const url = pdf ? download.href + "/preview/" + number : download.href;
+            const response = await fetch(url, {signal});
+            if (!response.ok || response.redirected) throw new Error();
+            const types = {pdf:"image/jpeg", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", webp:"image/webp"};
+            if (types[format]) {
+                const blob = await response.blob();
+                if (signal.aborted) return;
+                if (pdf) total = Number(response.headers.get("X-Page-Count"));
+                objectUrl = URL.createObjectURL(blob.slice(0, blob.size, types[format]));
+                picture.src = objectUrl;
+                await picture.decode();
+                if (signal.aborted) return;
+                picture.hidden = false;
+            } else {
+                const content = await response.text();
+                if (signal.aborted) return;
+                text.textContent = content;
+                text.hidden = false;
+            }
+            status.hidden = true;
+            canvas.scrollTo(0, 0);
+        } catch {
+            if (!signal.aborted) status.textContent = tr("Could not open this document. Try downloading it.");
+        } finally {
+            if (!signal.aborted && pdf) {
+                count.textContent = page + " / " + total;
+                previous.disabled = page <= 1;
+                next.disabled = page >= total;
+            }
+        }
+    }
+
+    previous.onclick = () => showPage(page - 1);
+    next.onclick = () => showPage(page + 1);
+    element("readerMinus").onclick = () => setZoom(zoom - 25);
+    element("readerPlus").onclick = () => setZoom(zoom + 25);
+    element("readerZoom").onclick = () => setZoom(100);
+    element("readerClose").onclick = () => reader.close();
+    reader.onclose = clearPage;
+    reader.onkeydown = event => {
+        if (format !== "pdf" || canvas.scrollWidth > canvas.clientWidth) return;
+        if (event.key === "ArrowLeft") previous.click();
+        if (event.key === "ArrowRight") next.click();
+    };
 })();

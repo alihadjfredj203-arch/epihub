@@ -428,6 +428,34 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .catalogue-empty{display:grid;gap:.75rem;justify-items:center;text-align:center;padding-block:2.5rem}
 #uploadDialog .actions{justify-content:flex-end}
 #sharingNotice{font-size:.86rem}
+html:has(#documentReader[open]){overflow:hidden}
+#documentReader{width:min(1040px,96vw);height:94dvh;max-width:none;max-height:none;padding:0;border:1px solid var(--line);border-radius:var(--radius);color:var(--ink);background:var(--surface);box-shadow:0 24px 80px #0004}
+#documentReader[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#documentReader::backdrop{background:#16131baf;backdrop-filter:blur(5px)}
+.reader-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.8rem;padding:.9rem 1.2rem;border-top:4px solid var(--brand)}
+.reader-header h2,.reader-header p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reader-header h2{font-size:1.1rem}
+.reader-header p{font-size:.82rem;margin-top:.2rem;color:var(--muted)}
+.reader-badge{display:grid;justify-items:center;gap:2px;padding:.4rem .75rem;background:var(--tint);color:var(--accent);border-radius:var(--small-radius);font:750 .66rem var(--heading)}
+#readerClose{font-size:1.55rem;line-height:1;padding:.4rem;width:42px}
+.reader-canvas{overflow:auto;overscroll-behavior:contain;padding:1.1rem;background:var(--bg);border-block:1px solid var(--line)}
+.reader-canvas img,.reader-canvas pre{display:block;max-width:none;margin:0 auto;box-shadow:var(--shadow);background:white;color:#171717}
+.reader-canvas pre{padding:clamp(.8rem,4vw,3rem);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+#readerStatus{text-align:center;margin:12vh auto;color:var(--muted)}
+.reader-toolbar,.reader-toolbar>div{display:flex;align-items:center;justify-content:center;gap:.35rem}
+.reader-toolbar{padding:.65rem;gap:1.5rem}
+.reader-toolbar button{min-height:38px;min-width:38px;padding:.25rem;font-size:1.15rem}
+#readerCount,#readerZoom{font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;text-align:center;min-width:3.5rem}
+@media(max-width:600px){
+    #documentReader{height:100dvh;width:100vw;border:0;border-radius:0}
+    .reader-header{gap:.45rem;padding:.6rem}
+    .reader-header h2{font-size:.95rem}
+    .reader-badge{padding:.35rem}
+    #readerDownload{width:42px;padding:0}
+    #readerDownload span{display:none}
+    .reader-canvas{padding:.4rem}
+    .reader-toolbar{gap:.6rem;flex-wrap:wrap;padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
+}
 .inbox li{display:flex;align-items:center;gap:.65rem;padding:.68rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .inbox form{margin-left:auto}
 .inbox li.is-unread{background:var(--soft);padding-inline:.45rem;border-radius:8px}

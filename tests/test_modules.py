@@ -568,6 +568,30 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(self.post(alice, url + "/delete").status_code, 303)
         self.assertEqual(bob.get(url).status_code, 404)
 
+    def test_pdf_reader_checks_access_on_every_page(self):
+        owner, reader = self.student("alice"), self.student("bob")
+        pdf = io.BytesIO()
+        Image.new("RGB", (120, 180), "red").save(
+            pdf, "PDF", save_all=True, append_images=[Image.new("RGB", (120, 180), "blue")])
+        original = pdf.getvalue()
+        self.assertEqual(self.post(owner, "/resources", title="Lecture", subject="Art", kind="Course",
+                                   visibility="shared", file=(io.BytesIO(original), "art.pdf")).status_code, 303)
+        with self.app.app_context():
+            url = "/resources/" + str(db().execute("SELECT id FROM academic_resources").fetchone()[0])
+        for number, channel in [(1, 0), (2, 2)]:
+            response = reader.get(f"{url}/preview/{number}")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "image/jpeg")
+            self.assertEqual(response.headers["X-Page-Count"], "2")
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            with Image.open(io.BytesIO(response.data)) as page:
+                self.assertGreater(page.getpixel((10, 10))[channel], 240)
+        self.assertEqual(reader.get(url + "/preview/3").status_code, 404)
+        self.assertEqual(reader.get(url).data, original)
+        self.assertEqual(self.post(owner, url + "/visibility", visibility="private").status_code, 303)
+        self.assertEqual(reader.get(url + "/preview/2").status_code, 404)
+        self.assertEqual(owner.get(url + "/preview/2").status_code, 200)
+
     def test_document_level_and_catalogue_upgrade(self):
         alice, bob = self.student("alice"), self.student("bob")
         response = self.post(alice, "/resources", title="Optics", subject="Physics", kind="Course",

@@ -50,6 +50,34 @@
             <div id="catalogueResults">{% include "library_results.html" %}</div>
         </div>
     </div>
+    <dialog id="documentReader" aria-labelledby="readerTitle" aria-describedby="readerCaption">
+        <div class="reader-header">
+            <span class="reader-badge">{{ icon('book') }} <b id="readerFormat"></b></span>
+            <div>
+                <h2 id="readerTitle"></h2>
+                <p id="readerCaption"></p>
+            </div>
+            <a id="readerDownload" class="button" aria-label="{{ tr('Download') }}">{{ icon('download') }} <span>{{ tr('Download') }}</span></a>
+            <button type="button" id="readerClose" class="button-outline" aria-label="{{ tr('Close') }}" autofocus>&times;</button>
+        </div>
+        <div class="reader-canvas" tabindex="0">
+            <p id="readerStatus" role="status"></p>
+            <img id="readerImage" hidden alt="">
+            <pre id="readerText" hidden></pre>
+        </div>
+        <div class="reader-toolbar">
+            <div id="readerPages">
+                <button type="button" class="button-outline" id="readerPrev" aria-label="{{ tr('Previous') }}">&#8592;</button>
+                <span id="readerCount" aria-live="polite"></span>
+                <button type="button" class="button-outline" id="readerNext" aria-label="{{ tr('Next') }}">&#8594;</button>
+            </div>
+            <div>
+                <button type="button" class="button-outline" id="readerMinus" aria-label="{{ tr('Zoom out') }}">&minus;</button>
+                <button type="button" class="button-plain" id="readerZoom" aria-label="{{ tr('Reset zoom') }}">100%</button>
+                <button type="button" class="button-outline" id="readerPlus" aria-label="{{ tr('Zoom in') }}">+</button>
+            </div>
+        </div>
+    </dialog>
     <dialog class="search-dialog" id="levelDialog" aria-labelledby="levelTitle">
         <form class="module-form" method="post">
             <h3 id="levelTitle"></h3>

@@ -1,5 +1,6 @@
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
 from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
@@ -223,9 +224,7 @@ def favourite(resource_id):
     return "", 204
 
 
-@bp.get("/resources/<int:resource_id>")
-@login_required
-def download(resource_id):
+def accessible_document(resource_id):
     row = None
     if resource_id < 2**63:
         row = db().execute(
@@ -236,6 +235,48 @@ def download(resource_id):
         ).fetchone()
     if row is None:
         abort(404)
+    return row
+
+
+# PDFium calls must be serialized within each web worker.
+pdf_lock = Lock()
+
+
+@bp.get("/resources/<int:resource_id>/preview/<int:number>")
+@login_required
+def preview_page(resource_id, number):
+    row = accessible_document(resource_id)
+    if row["extension"] != "pdf" or number < 1:
+        abort(404)
+    import pypdfium2 as pdf
+
+    output = BytesIO()
+    try:
+        with pdf_lock, pdf.PdfDocument(row["content"]) as document:
+            total = len(document)
+            if number > total:
+                abort(404)
+            page = document[number - 1]
+            width, height = page.get_size()
+            if min(width, height) <= 0:
+                abort(422)
+            bitmap = page.render(scale=min(1800 / width, 2400 / height, 4))
+            try:
+                bitmap.to_pil().convert("RGB").save(output, "JPEG", quality=91)
+            finally:
+                bitmap.close()
+    except (pdf.PdfiumError, ValueError, OverflowError, OSError):
+        abort(422)
+    output.seek(0)
+    response = send_file(output, mimetype="image/jpeg")
+    response.headers["X-Page-Count"] = str(total)
+    return response
+
+
+@bp.get("/resources/<int:resource_id>")
+@login_required
+def download(resource_id):
+    row = accessible_document(resource_id)
     ext = row["extension"]
     title = secure_filename(row["title"])[:90] or f"epihub-resource-{resource_id}"
     return send_file(BytesIO(row["content"]), mimetype="application/pdf" if ext == "pdf" else "application/octet-stream",

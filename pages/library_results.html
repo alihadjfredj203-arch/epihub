@@ -32,7 +32,9 @@
         <h3>{{ resource.title }}</h3>
         <div class="actions">
             {% if resource.extension in ('pdf','jpg','jpeg','png','webp','txt','md','csv','tex') %}
-            <a href="{{ download }}" data-preview="{{ resource.extension }}" class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
+            <a href="{{ download }}" data-preview="{{ resource.extension }}"
+               data-caption="{{ tr(resource.kind) }} · {{ resource.subject }}{% if resource.level %} · {{ resource.level }}{% endif %}"
+               class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
             {% endif %}
             <a href="{{ download }}" class="button" title="{{ tr('Download') }}" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ icon('download') }}</a>
         </div>
