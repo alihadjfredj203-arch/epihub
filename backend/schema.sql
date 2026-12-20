@@ -68,6 +68,16 @@ CREATE TABLE IF NOT EXISTS admin_messages (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS admin_messages_sender ON admin_messages(sender_id);
+-- Sync removals to open chats without retaining message content or authors.
+CREATE TABLE IF NOT EXISTS admin_chat_deletions (
+    revision INTEGER PRIMARY KEY,
+    message_id INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS track_admin_chat_deletion
+AFTER DELETE ON admin_messages
+BEGIN
+    INSERT INTO admin_chat_deletions(message_id) VALUES (OLD.id);
+END;
 CREATE TABLE IF NOT EXISTS admin_chat_reads (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     last_id INTEGER NOT NULL

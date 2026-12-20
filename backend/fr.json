@@ -60,6 +60,8 @@
   "Admin": "Administrateur",
   "Admin center": "Espace admin",
   "Admin chat": "Discussion admin",
+  "Delete this message for everyone? This cannot be undone.": "Supprimer ce message pour tout le monde ? Cette action est irréversible.",
+  "Could not delete the message. Try again.": "Impossible de supprimer le message. Réessayez.",
   "Shared with all administrators, including newly appointed admins.": "Visible par tous les administrateurs, y compris les nouveaux.",
   "Load earlier messages": "Charger les messages précédents",
   "No messages yet. Start the conversation below.": "Aucun message pour le moment. Lancez la discussion ci-dessous.",

@@ -10,6 +10,7 @@
     const send = form.querySelector("button");
     const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle:"medium", timeStyle:"short"});
     let loading = false, repeat = false, expired = false, reading = false, read = 0;
+    let revision;
 
     function notice(message) {
         status.textContent = tr(message);
@@ -46,7 +47,30 @@
         const time = document.createElement("time");
         time.dateTime = message.created_at.replace(" ", "T") + "Z";
         time.textContent = dates.format(new Date(time.dateTime));
-        row.append(author, body, time);
+        const footer = document.createElement("div");
+        footer.className = "chat-meta";
+        footer.append(time);
+        if (message.mine) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "button-plain";
+            remove.textContent = tr("Delete");
+            remove.onclick = async () => {
+                if (!confirm(tr("Delete this message for everyone? This cannot be undone."))) return;
+                remove.disabled = true;
+                try {
+                    await post(form.action + "/" + message.id + "/delete", {});
+                    row.remove();
+                    status.hidden = true;
+                    refresh();
+                } catch {
+                    remove.disabled = false;
+                    if (!expired) notice("Could not delete the message. Try again.");
+                }
+            };
+            footer.append(remove);
+        }
+        row.append(author, body, footer);
         return row;
     }
 
@@ -81,11 +105,20 @@
         loading = true;
         try {
             const last = log.lastElementChild?.dataset.id;
-            const response = await request(form.action + (last ? "?after=" + last : ""));
-            const {messages, more} = await response.json();
+            const url = new URL(form.action);
+            if (last) url.searchParams.set("after", last);
+            if (revision !== undefined) url.searchParams.set("revision", revision);
+            const response = await request(url);
+            const {messages, more, deleted, revision: latest} = await response.json();
             const follow = !last || atBottom();
+            revision = latest;
+            for (const id of deleted) log.querySelector('[data-id="' + id + '"]')?.remove();
             if (!last) older.hidden = !more;
             log.append(...messages.map(render));
+            if (last && !log.childElementCount) {
+                older.hidden = true;
+                repeat = true;
+            }
             document.getElementById("chatEmpty").hidden = !!log.childElementCount;
             if (follow) stream.scrollTop = stream.scrollHeight;
             else if (messages.length) jump.hidden = false;
@@ -104,7 +137,8 @@
     }
 
     older.onclick = async () => {
-        older.disabled = true;
+        if (loading) return;
+        loading = older.disabled = true;
         try {
             const first = log.firstElementChild;
             const response = await request(form.action + "?before=" + first.dataset.id);
@@ -116,7 +150,12 @@
         } catch {
             if (!expired) notice("Unable to load messages. Retrying…");
         } finally {
+            loading = false;
             older.disabled = expired;
+            if (repeat) {
+                repeat = false;
+                refresh();
+            }
         }
     };
     jump.onclick = () => { stream.scrollTop = stream.scrollHeight; };

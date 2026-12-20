@@ -612,7 +612,8 @@ html:has(#documentReader[open]){overflow:hidden}
 .chat-message.mine{justify-self:end;border-radius:16px 16px 3px 16px;background:var(--tint);border-color:transparent}
 .chat-message strong{font-size:.8rem;color:var(--accent)}
 .chat-message p{white-space:pre-wrap;font-size:.92rem}
-.chat-message time{display:block;text-align:right;color:var(--muted);font-size:.7rem;margin-top:.25rem}
+.chat-meta{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.45rem;margin-top:.25rem;color:var(--muted);font-size:.7rem}
+.chat-meta button{min-height:32px;color:var(--accent);font-size:.76rem;padding:.15rem .4rem}
 #chatForm textarea{resize:vertical;max-height:10rem}
 #jumpChat{position:absolute;bottom:6.5rem;left:50%;transform:translateX(-50%);box-shadow:var(--shadow)}
 #chatStatus{color:var(--accent);padding:.5rem 1rem}
