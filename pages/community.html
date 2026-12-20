@@ -30,14 +30,21 @@
             <textarea name="body" maxlength="5000" rows="3" aria-label="{{ tr('New post') }}" placeholder="{{ tr('What’s on your mind?') }}"></textarea>
         </div>
         <div class="photo-strip" data-preview hidden></div>
+        <div data-video-preview hidden>
+            <video controls playsinline preload="metadata" aria-label="{{ tr('Video preview') }}"></video>
+            <button type="button" class="button-plain" data-remove-video>{{ tr('Remove video') }}</button>
+        </div>
         <div class="post-line composer-actions">
             <label class="button button-outline">{{ icon('photo') }} {{ tr('Photos') }}
                 <input class="sr-only" type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
             </label>
-            <small id="photo-help">{{ tr('Up to 3 photos · 4 MB each') }}</small>
+            <label class="button button-outline">{{ icon('video') }} {{ tr('Video') }}
+                <input class="sr-only" type="file" name="video" accept="video/mp4,.mp4" aria-describedby="video-help" data-limit="{{ video_mb * 1024 * 1024 }}">
+            </label>
             <button type="button" class="button-plain" data-clear hidden>{{ tr('Clear photos') }}</button>
             <button type="submit">{{ tr('Post') }}</button>
         </div>
+        <small><span id="photo-help">{{ tr('Up to 3 photos · 4 MB each') }}</span> · <span id="video-help">{{ tr('1 MP4 video') }} · {{ video_mb }} {{ tr('MB max') }}</span></small>
     </form>
     {% endif %}
     <h2>{{ tr('Discussion' if thread else 'Earlier posts' if older else 'Latest posts') }}</h2>
@@ -51,6 +58,10 @@
             {% if post.author == g.user.id %}{{ remove(post) }}{% endif %}
         </header>
         {% if post.body %}<p class="post-text">{{ post.body }}</p>{% endif %}
+        {% if post.video %}
+        <video controls playsinline preload="metadata" src="{{ url_for('social.video', name=post.video) }}"
+               aria-label="{{ tr('Video by') }} {{ post.first_name }} {{ post.last_name }}"></video>
+        {% endif %}
         {% if post.photos %}
         <div class="photo-strip">
             {% for photo in post.photos %}

@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from flask import Blueprint, Response, abort, g, redirect, render_template, request, url_for
+from werkzeug.exceptions import RequestedRangeNotSatisfiable
 
 from .db import db, write_transaction
 from .exchange import item_image
@@ -15,6 +16,7 @@ POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_nam
            FROM publications p JOIN users u ON u.id=p.author
            WHERE p.section='community' AND u.status='ACTIVE'"""
 MAX_ID = 2**63 - 1
+VIDEO_MB = 25
 
 
 def post_by_id(post_id):
@@ -28,9 +30,11 @@ def post_by_id(post_id):
 
 def decorate(row, limit, before=MAX_ID):
     post = dict(row)
-    post["photos"] = db().execute(
-        "SELECT name FROM feed_files WHERE publication=? ORDER BY rowid", (row["id"],)
+    media = db().execute(
+        "SELECT name,mime FROM feed_files WHERE publication=? ORDER BY rowid", (row["id"],)
     ).fetchall()
+    post["photos"] = [f for f in media if f["mime"] == "image/jpeg"]
+    post["video"] = next((f["name"] for f in media if f["mime"] == "video/mp4"), None)
     counts = db().execute(
         """SELECT reaction, count(*) AS votes, max(user_id=?) AS mine FROM feed_reactions
            WHERE publication=? GROUP BY reaction""", (g.user["id"], row["id"])
@@ -63,7 +67,7 @@ def feed(post_id=None):
         posts = [decorate(row, 2) for row in rows[:10]]
         more = len(rows) > 10
     return render_template("community.html", posts=posts, thread=post_id, more=more,
-                           older=before != MAX_ID, reactions=REACTIONS)
+                           older=before != MAX_ID, reactions=REACTIONS, video_mb=VIDEO_MB)
 
 
 @bp.get("/photos/<name>")
@@ -79,16 +83,92 @@ def photo(name):
     return Response(row["content"], mimetype="image/jpeg")
 
 
+def mp4_boxes(data):
+    # Walk only direct children, skipping media payloads without copying them.
+    while len(data) >= 8:
+        size = int.from_bytes(data[:4], "big") or len(data)
+        header = 8
+        if size == 1:
+            size = int.from_bytes(data[8:16], "big")
+            header = 16
+        if not header <= size <= len(data):
+            abort(400, "Choose a valid MP4 video.")
+        yield bytes(data[4:8]), data[header:size]
+        data = data[size:]
+    if data:
+        abort(400, "Choose a valid MP4 video.")
+
+
+def read_video(upload):
+    limit = VIDEO_MB * 1024 * 1024
+    data = upload.read(limit + 1)
+    if len(data) > limit:
+        abort(400, "Video exceeds the size limit.")
+    if not upload.filename.lower().endswith(".mp4") or data[4:8] != b"ftyp":
+        abort(400, "Choose a valid MP4 video.")
+    has_media = has_video = False
+    for kind, box in mp4_boxes(memoryview(data)):
+        if kind == b"mdat" and box:
+            has_media = True
+        if kind == b"moov":
+            # A video handler distinguishes a movie from an audio-only MP4.
+            has_video = any(
+                handler[8:12] == b"vide"
+                for tag, track in mp4_boxes(box) if tag == b"trak"
+                for tag, media in mp4_boxes(track) if tag == b"mdia"
+                for tag, handler in mp4_boxes(media) if tag == b"hdlr"
+            )
+    if not (has_video and has_media):
+        abort(400, "Choose a valid MP4 video.")
+    return data
+
+
+@bp.get("/videos/<name>")
+@login_required
+def video(name):
+    row = db().execute(
+        """SELECT length(f.content) AS size FROM feed_files f JOIN publications p ON p.id=f.publication
+           JOIN users u ON u.id=p.author WHERE f.name=? AND f.mime='video/mp4'
+           AND p.section='community' AND u.status='ACTIVE'""", (name,)
+    ).fetchone()
+    if not row:
+        abort(404)
+    size = row["size"]
+    start, stop = 0, size
+    headers = {"Accept-Ranges": "bytes"}
+    if "Range" in request.headers:
+        bounds = request.range.range_for_length(size) if request.range else None
+        if not bounds:
+            raise RequestedRangeNotSatisfiable(size)
+        start, stop = bounds
+        headers["Content-Range"] = f"bytes {start}-{stop-1}/{size}"
+    content = b""
+    if request.method != "HEAD":
+        chunk = db().execute("SELECT substr(content,?,?) FROM feed_files WHERE name=?",
+                             (start + 1, stop - start, name)).fetchone()
+        if not chunk:
+            abort(404)
+        content = chunk[0]
+    response = Response(content, status=206 if "Content-Range" in headers else 200,
+                        headers=headers, mimetype="video/mp4")
+    response.content_length = stop - start
+    return response
+
+
 @bp.post("/publish")
 @login_required
 def compose():
     body = request.form.get("body", "").strip()
     uploads = [f for f in request.files.getlist("photos") if f.filename]
-    if not body and not uploads:
-        abort(400, "Write a post or add a photo.")
+    videos = [f for f in request.files.getlist("video") if f.filename]
+    if not body and not uploads and not videos:
+        abort(400, "Write a post or add a photo or video.")
+    if len(videos) > 1:
+        abort(400, "Choose one video per post.")
     if len(body) > 5000 or len(uploads) > 3:
         abort(400, "Use up to 5,000 characters and 3 photos.")
     images = [item_image(upload) for upload in uploads]
+    clip = read_video(videos[0]) if videos else None
     with write_transaction() as conn:
         user = require_current_user(conn)
         conn.execute("INSERT OR IGNORE INTO feed_categories(section,name) VALUES ('community','General')")
@@ -101,6 +181,9 @@ def compose():
             "INSERT INTO feed_files(name,publication,mime,content) VALUES (?,?,'image/jpeg',?)",
             [(uuid4().hex, post_id, image) for image in images],
         )
+        if clip:
+            conn.execute("INSERT INTO feed_files(name,publication,mime,content) VALUES (?,?,'video/mp4',?)",
+                         (uuid4().hex, post_id, clip))
     return redirect(url_for("social.feed", _anchor=f"post-{post_id}"), code=303)
 
 

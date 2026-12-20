@@ -106,6 +106,38 @@ class ModuleTests(unittest.TestCase):
         self.post(client, "/community/1/delete")
         self.assertEqual(client.get(url).status_code, 404)
 
+    def test_community_video_validation_playback_and_deletion(self):
+        client, viewer = self.student("author"), self.student("viewer")
+        publish = "/community/publish"
+
+        def box(tag, content):
+            return (len(content) + 8).to_bytes(4, "big") + tag + content
+
+        handler = box(b"hdlr", bytes(8) + b"vide" + bytes(12))
+        clip = (box(b"ftyp", b"isom" + bytes(4)) + box(b"moov", box(b"trak", box(b"mdia", handler)))
+                + box(b"mdat", bytes(64)))
+
+        def upload(data=clip):
+            return io.BytesIO(data), "clip.mp4"
+
+        for invalid in [b"invalid", clip[:-1], clip.replace(b"vide", b"soun")]:
+            self.assertEqual(self.post(client, publish, video=upload(invalid)).status_code, 400)
+        self.assertEqual(self.post(client, publish, video=[upload(), upload()]).status_code, 400)
+        with patch("backend.social.VIDEO_MB", 0):
+            self.assertEqual(self.post(client, publish, video=upload()).status_code, 400)
+        self.assertEqual(self.post(client, publish, video=upload()).status_code, 303)
+        page = viewer.get("/community")
+        url = re.search(rb'src="(/community/videos/[^"]+)"', page.data)[1].decode()
+        self.assertEqual(self.app.test_client().get(url).location, "/login")
+        self.assertEqual(viewer.get(url).data, clip)
+        self.assertEqual(viewer.head(url).content_length, len(clip))
+        part = viewer.get(url, headers={"Range": "bytes=4-7"})
+        self.assertEqual((part.status_code, part.mimetype, part.data), (206, "video/mp4", b"ftyp"))
+        self.assertEqual(part.headers["Content-Range"], f"bytes 4-7/{len(clip)}")
+        self.assertEqual(viewer.get(url, headers={"Range": "bytes=9999-"}).status_code, 416)
+        self.post(client, "/community/1/delete")
+        self.assertEqual(viewer.get(url).status_code, 404)
+
     def test_language_preference_and_form_values(self):
         guest = self.app.test_client()
         self.assertIn(b'<html lang="en">', guest.get("/").data)
