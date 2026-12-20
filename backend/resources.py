@@ -19,7 +19,7 @@ OPEN_DOCUMENT = {"odt": "text", "ods": "spreadsheet", "odp": "presentation"}
 IMAGES = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 TEXT = ("txt", "md", "csv", "tex")
 FORMATS = ("pdf", *OFFICE, *LEGACY_OFFICE, *OPEN_DOCUMENT, *TEXT, "rtf", "epub", *IMAGES)
-PAGE_SIZE = 12
+PAGE_SIZE = 20
 GROUPS = {
     "PDF": ("pdf",), "Documents": ("doc", "docx", "odt", "rtf", "epub"),
     "Slides": ("ppt", "pptx", "odp"), "Spreadsheets": ("xls", "xlsx", "ods", "csv"),

@@ -30,43 +30,53 @@
         </div>
         <div class="resource-heading"><span>{{ resource.extension|upper }}</span>{{ tr(resource.kind) }}</div>
         <h3>{{ resource.title }}</h3>
-        <strong class="resource-subject">{{ resource.subject }}</strong>
-        {% if resource.level %}<small>{{ tr('Level') }} · <strong>{{ resource.level }}</strong></small>{% endif %}
-        <p class="document-author">{{ icon('user') }} {{ resource.first_name }} {{ resource.last_name }}</p>
-        <small>{{ resource.created_at[:10] }} · {{ resource.size|filesizeformat(true) }}
-            {% if library.mine %} · {{ tr('Published' if resource.shared else 'Private') }}{% endif %}
-        </small>
         <div class="actions">
             {% if resource.extension in ('pdf','jpg','jpeg','png','webp','txt','md','csv','tex') %}
             <a href="{{ download }}" data-preview="{{ resource.extension }}" class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
             {% endif %}
-            <a href="{{ download }}" class="button" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ icon('download') }} {{ tr('Download') }}</a>
+            <a href="{{ download }}" class="button" title="{{ tr('Download') }}" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ icon('download') }}</a>
         </div>
-        {% if resource.owner_id == g.user.id %}
-        <div class="document-management">
-            <button type="button" class="button-plain edit-level" aria-haspopup="dialog"
-                    data-url="{{ url_for('resources.update_level', resource_id=resource.id) }}"
-                    data-level="{{ resource.level }}">{{ tr('Edit level' if resource.level else 'Add level') }}</button>
-            <form action="{{ url_for('resources.visibility', resource_id=resource.id) }}" method="post"
-                  data-confirm="{{ tr('Make this document private?' if resource.shared else 'Publish this file and your name to all signed-in users?') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="visibility" value="{{ 'private' if resource.shared else 'shared' }}">
-                <button class="button-plain">{{ tr('Make private' if resource.shared else 'Publish') }}</button>
-            </form>
-            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="{{ tr('Permanently remove this document?') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="button-outline">{{ tr('Delete') }}</button>
-            </form>
-        </div>
-        {% endif %}
+        <details class="document-details">
+            <summary>{{ tr('Details') }}</summary>
+            <strong class="resource-subject">{{ resource.subject }}</strong>
+            {% if resource.level %}<small>{{ tr('Level') }} · <strong>{{ resource.level }}</strong></small>{% endif %}
+            <p class="document-author">{{ icon('user') }} {{ resource.first_name }} {{ resource.last_name }}</p>
+            <small>{{ resource.created_at[:10] }} · {{ resource.size|filesizeformat(true) }}
+                {% if library.mine %} · {{ tr('Published' if resource.shared else 'Private') }}{% endif %}
+            </small>
+            {% if resource.owner_id == g.user.id %}
+            <div class="document-management">
+                <button type="button" class="button-plain edit-level" aria-haspopup="dialog"
+                        data-url="{{ url_for('resources.update_level', resource_id=resource.id) }}"
+                        data-level="{{ resource.level }}">{{ tr('Edit level' if resource.level else 'Add level') }}</button>
+                <form action="{{ url_for('resources.visibility', resource_id=resource.id) }}" method="post"
+                      data-confirm="{{ tr('Make this document private?' if resource.shared else 'Publish this file and your name to all signed-in users?') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="visibility" value="{{ 'private' if resource.shared else 'shared' }}">
+                    <button class="button-plain">{{ tr('Make private' if resource.shared else 'Publish') }}</button>
+                </form>
+                <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="{{ tr('Permanently remove this document?') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="button-outline">{{ tr('Delete') }}</button>
+                </form>
+            </div>
+            {% endif %}
+        </details>
     </li>
     {% endfor %}
 </ul>
 {% if library.pages > 1 %}
 <nav class="catalogue-pages" aria-label="{{ tr('Document pages') }}">
-    {% if library.page > 1 %}<a class="button button-outline" href="{{ page_url(library.page - 1) }}">{{ tr('Previous') }}</a>{% endif %}
-    <span>{{ library.page }} / {{ library.pages }}</span>
-    {% if library.page < library.pages %}<a class="button button-outline" href="{{ page_url(library.page + 1) }}">{{ tr('Next') }}</a>{% endif %}
+    {% if library.page > 1 %}<a href="{{ page_url(library.page - 1) }}" rel="prev">{{ tr('Previous') }}</a>{% endif %}
+    {% set first = [1, [library.page - 2, library.pages - 4]|min]|max %}
+    {% for number in range(first, [first + 5, library.pages + 1]|min) %}
+        {% if number == library.page %}
+        <span aria-current="page">{{ number }}</span>
+        {% else %}
+        <a href="{{ page_url(number) }}">{{ number }}</a>
+        {% endif %}
+    {% endfor %}
+    {% if library.page < library.pages %}<a href="{{ page_url(library.page + 1) }}" rel="next">{{ tr('Next') }}</a>{% endif %}
 </nav>
 {% endif %}
 {% else %}

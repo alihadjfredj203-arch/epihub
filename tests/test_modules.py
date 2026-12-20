@@ -639,9 +639,19 @@ class ModuleTests(unittest.TestCase):
         image = io.BytesIO()
         Image.new("RGB", (12, 12)).save(image, "PNG")
         self.assertEqual(upload("figure.png", image.getvalue()), 303)
-        for i in range(10):
+        for i in range(18):
             self.assertEqual(upload(f"file-{i}.md", b"## Study notes"), 303)
-        self.assertNotIn(b"sample.pptx", client.get("/resources").data)
+        first = client.get("/resources").data
+        self.assertEqual(first.count(b'class="resource-card panel"'), 20)
+        self.assertIn(b'aria-current="page">1</span>', first)
+        self.assertIn(b'rel="next"', first)
+        self.assertNotIn(b"sample.pptx", first)
+        second = client.get("/resources?resource_page=2&format=Text&format=Slides&format=Images&format=Documents").data
+        self.assertIn(b'aria-current="page">2</span>', second)
+        self.assertIn(b'rel="prev"', second)
+        self.assertNotIn(b'rel="next"', second)
+        self.assertIn(b"format=Text", second)
+        self.assertIn(b"format=Slides", second)
         self.assertIn(b"sample.pptx", client.get("/resources?resource_page=2").data)
         self.assertIn(b"sample.pptx", client.get("/resources?resource_q=pptx").data)
         filtered = "/resources?format=Slides&format=Images&format=Text"
