@@ -5,17 +5,47 @@
     <h1>{{ tr('My profile') }}</h1>
     {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
     {% if request.args.get('saved') %}<p role="status">{{ tr('Profile saved.') }}</p>{% endif %}
-    <form class="account-form" method="post" action="{{ url_for('users.profile') }}">
+    <form class="account-form" id="editProfile" method="post" action="{{ url_for('users.profile') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% include "profile_fields.html" %}
-        <label>{{ tr('Current password (required to change email)') }}
-            <input type="password" name="current_password" autocomplete="current-password" maxlength="128">
-        </label>
         <button type="submit">{{ tr('Save profile') }}</button>
+        <dialog id="confirmEmail" class="search-dialog" aria-labelledby="emailTitle">
+            <div class="module-form">
+                <h2 id="emailTitle">{{ tr('Confirm email change') }}</h2>
+                <label>{{ tr('Confirm your password') }}
+                    <input type="password" name="current_password" autocomplete="current-password" maxlength="128" required disabled autofocus>
+                </label>
+                <div class="actions">
+                    <button class="button-outline" type="button" data-cancel>{{ tr('Cancel') }}</button>
+                    <button type="submit">{{ tr('Save profile') }}</button>
+                </div>
+            </div>
+        </dialog>
     </form>
 </section>
-<section class="account-card">
-    <h2>{{ tr('Change password') }}</h2>
+<section class="account-card" id="student-id">
+    <h2>{{ tr('Student ID') }}</h2>
+    {% if values.masked_id %}
+    {% if request.args.get('linked') %}<p class="notice" role="status">{{ tr('Student ID linked. Use it for your next User login.') }}</p>{% endif %}
+    <div class="registration-id">
+        <strong>{{ values.masked_id }}</strong>
+        {% if verified_id %}
+        <details><summary>{{ tr('Show student ID') }}</summary><strong>{{ verified_id }}</strong></details>
+        {% else %}
+        <small>{{ tr('Sign in as a user with your ID to see the full number.') }}</small>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="muted">{{ tr('No student ID linked. Your ID, name and email must match the student directory. Linking an ID signs out other devices.') }}</p>
+    <form class="account-form" method="post" action="{{ url_for('users.link_student_id') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>{{ tr('Student ID') }}<input name="student_id" type="password" autocomplete="off" maxlength="64" required></label>
+        <button>{{ tr('Add student ID') }}</button>
+    </form>
+    {% endif %}
+</section>
+<details class="account-card profile-option">
+    <summary>{{ tr('Change password') }}</summary>
     <form class="account-form" method="post" action="{{ url_for('users.change_password') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>{{ tr('Current password') }}
@@ -27,5 +57,28 @@
         <p>{{ tr('Use at least 15 characters. Changing your password signs you out on all devices.') }}</p>
         <button type="submit">{{ tr('Change password') }}</button>
     </form>
+</details>
+{% if g.user.role != 'SUPER_ADMIN' %}
+<section class="account-card">
+    <h2>{{ tr('Delete my account') }}</h2>
+    <p class="muted">{{ tr('This permanently removes your account and its data. Your email will stay reserved.') }}</p>
+    <button type="button" class="button-outline delete-account" id="openDeleteSelf">{{ tr('Delete my account') }}</button>
+    <dialog id="deleteSelf" class="search-dialog" aria-labelledby="deleteTitle">
+        <form class="module-form" method="post" action="{{ url_for('users.delete_self') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h2 id="deleteTitle">{{ tr('Delete my account') }}</h2>
+            <strong>{{ values.email }}</strong>
+            <p>{{ tr('Permanently delete this account, its documents, listings, exchanges, calendar and wallet data? This cannot be undone.') }}</p>
+            <label>{{ tr('Confirm your password') }}
+                <input name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+            </label>
+            <div class="actions">
+                <button class="button-outline" type="button" data-cancel autofocus>{{ tr('Cancel') }}</button>
+                <button name="confirm" value="delete">{{ tr('Permanently delete') }}</button>
+            </div>
+        </form>
+    </dialog>
 </section>
+{% endif %}
+<script src="{{ url_for('js', filename='profile.js') }}" defer></script>
 {% endblock %}

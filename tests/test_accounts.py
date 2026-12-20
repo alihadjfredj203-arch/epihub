@@ -560,6 +560,63 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.client.get(messages).location, "/login")
         self.assertNotEqual(self.post(messages, staff_key, body="late").status_code, 204)
 
+    def test_link_student_id_from_no_id_profile(self):
+        self.bootstrap()
+        self.register()
+        self.login()
+        owner, other = self.app.test_client(), self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        self.login(client=other)
+        token = self.token("/profile")
+        directory = "/admin/students"
+        key = self.token(directory, owner)
+        path = "/profile/student-id"
+        value = "EPI-987654"
+        self.assertIn(b"Student ID not found", self.post(path, token, student_id=value).data)
+        entry = dict(email=STUDENT, first_name="Sam", last_name="River", student_id=value)
+        self.assertEqual(self.post(directory, key, owner, **{**entry, "first_name": "Other"}).status_code, 409)
+        self.assertEqual(self.post(directory, key, owner, **entry).status_code, 303)
+        self.assertEqual(self.post(path, token, student_id="BAD123").status_code, 400)
+        self.assertEqual(self.post(path, token, student_id=value).status_code, 303)
+        self.assertEqual(other.get("/profile").location, "/login")
+        profile = self.client.get("/profile").data
+        self.assertIn(value.encode(), profile)
+        self.assertIn(b"XXXXXXX654", profile)
+        self.assertNotIn(value.encode(), self.client.get(DASHBOARD).data)
+        self.assertNotIn(value.encode(), owner.get("/users").data)
+        self.assertNotIn(b"XXXXXXX654", owner.get(directory).data)
+        with self.app.app_context():
+            encrypted = db().execute("SELECT encrypted_id FROM profile_student_ids").fetchone()[0]
+            self.assertNotIn(value.encode(), encrypted)
+        self.assertEqual(self.post(path, self.token("/profile"), student_id="OTHER").status_code, 409)
+        self.post("/logout", self.token("/profile"))
+        with self.app.app_context():
+            self.assertIsNone(db().execute("SELECT 1 FROM profile_student_ids").fetchone())
+        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.login(mode="id", student_id=value).status_code, 303)
+        self.assertIn(value.encode(), self.client.get("/profile").data)
+
+    def test_profile_self_deletion(self):
+        self.bootstrap()
+        self.register()
+        self.login()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        path = "/profile/delete"
+        fields = dict(current_password=PASSWORD, confirm="delete")
+        self.assertNotIn(b"Delete my account", owner.get("/profile").data)
+        self.assertEqual(self.post(path, self.token("/profile", owner), owner, **fields).status_code, 403)
+        self.assertIn(b"Delete my account", self.client.get("/profile").data)
+        token = self.token("/profile")
+        self.assertEqual(self.client.post(path, data=fields).status_code, 403)
+        self.assertEqual(self.post(path, token, current_password=PASSWORD).status_code, 403)
+        self.assertEqual(self.post(path, token, current_password="wrong", confirm="delete").status_code, 400)
+        self.assertEqual(self.post(path, token, user_id=self.row(OWNER)["id"], **fields).location, "/login?deleted=1")
+        self.assertIsNone(self.row())
+        self.assertIsNotNone(self.row(OWNER))
+        self.assertEqual(self.client.get("/profile").location, "/login")
+        self.assertEqual(self.register().status_code, 409)
+
     def test_login_limit_persists_across_browser_sessions(self):
         self.assertEqual(self.register().status_code, 303)
         for _ in range(8):

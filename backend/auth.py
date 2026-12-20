@@ -5,7 +5,7 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from . import accounts, recovery
 from .db import db, write_transaction
-from .security import allowed_owner, digest, issue_session, login_required, require_current_user, reserve_login_attempt
+from .security import allowed_owner, login_required, require_current_user, reserve_login_attempt, start_login
 
 bp = Blueprint("auth", __name__)
 
@@ -60,7 +60,7 @@ def access_error(user, portal, mode):
         return "Admin login is restricted to appointed administrators."
     if portal != "user" or mode not in ("id", "none"):
         return "Choose a login area and tell us if you have a student ID."
-    if user["role"] == "SUPER_ADMIN":
+    if user["role"] == "SUPER_ADMIN" and not user["id_hash"]:
         if mode != "none":
             return "For the Super Admin account, choose No ID."
         return None
@@ -91,6 +91,8 @@ def login():
             "matched": "Account created. Your student ID matched. Log in as a user with your ID.",
             "pending": "Account created. Waiting for admin approval. Your details could not be verified automatically.",
         }.get(request.args.get("registered"))
+        if request.args.get("deleted") == "1":
+            notice = "Account deleted."
         if request.args.get("reset") == "1":
             notice = "Password reset successfully. Log in with your new password."
         if request.args.get("retry") == "1":
@@ -153,11 +155,8 @@ def login():
         )
         if changed.rowcount != 1:
             abort(403)
-        g.new_session = issue_session(connection, candidate["id"])
-        connection.execute(
-            "INSERT INTO login_context(token_hash, portal, login_role) VALUES (?, ?, ?)",
-            (digest(g.new_session[0]), portal, candidate["role"]),
-        )
+        verified_id = request.form["student_id"].strip() if portal == "user" and mode == "id" else None
+        start_login(connection, candidate, portal, verified_id)
     return redirect(url_for("users.center" if portal == "admin" else "dashboard"), code=303)
 
 

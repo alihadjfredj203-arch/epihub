@@ -1,8 +1,11 @@
+import base64
 import hashlib
+import hmac
 import secrets
 import time
 from functools import wraps
 
+from cryptography.fernet import Fernet, InvalidToken
 from flask import abort, current_app, g, redirect, request, url_for
 
 from .db import db, write_transaction
@@ -93,6 +96,34 @@ def issue_session(connection, user_id=None):
         (digest(token), csrf, user_id, now + lifetime),
     )
     return token, csrf, lifetime
+
+
+def profile_cipher(token):
+    # Only the browser holds the random session secret. SQLite stores its digest.
+    key = hmac.digest(token.encode("ascii"), b"epihub/profile/student-id/v1", "sha256")
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def start_login(connection, user, portal, verified_id=None):
+    g.new_session = issue_session(connection, user["id"])
+    token = g.new_session[0]
+    connection.execute(
+        "INSERT INTO login_context(token_hash, portal, login_role) VALUES (?, ?, ?)",
+        (digest(token), portal, user["role"]),
+    )
+    if verified_id:
+        encrypted = profile_cipher(token).encrypt(verified_id.encode("ascii"))
+        connection.execute("INSERT INTO profile_student_ids VALUES (?, ?)", (digest(token), encrypted))
+
+
+def profile_student_id():
+    row = db().execute("SELECT encrypted_id FROM profile_student_ids WHERE token_hash = ?",
+                       (g.session["token_hash"],)).fetchone()
+    if row:
+        try:
+            return profile_cipher(request.cookies[COOKIE_NAME]).decrypt(row[0]).decode("ascii")
+        except InvalidToken:
+            return None
 
 
 def csrf_token():

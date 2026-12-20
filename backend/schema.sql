@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS profile_student_ids (
+    token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    encrypted_id BLOB NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS login_access (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     id_hash TEXT,

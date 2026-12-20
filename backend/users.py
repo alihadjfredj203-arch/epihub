@@ -1,10 +1,12 @@
 import sqlite3
+import time
 
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from . import accounts
 from .db import db, write_transaction
-from .security import login_required, require_current_user, revoke_user_sessions, roles_required
+from .security import (login_required, profile_student_id, require_current_user, reserve_attempt,
+                       revoke_user_sessions, roles_required, start_login)
 
 bp = Blueprint("users", __name__)
 
@@ -42,9 +44,11 @@ def notification_count():
 
 def render_profile(error=None, status=200):
     owner = db().execute(
-        "SELECT first_name, last_name, email, phone_number FROM users WHERE id = ?", (g.user["id"],),
+        """SELECT first_name, last_name, email, phone_number, masked_id
+           FROM users LEFT JOIN login_access ON users.id = login_access.user_id
+           WHERE users.id = ?""", (g.user["id"],),
     ).fetchone()
-    return render_template("profile.html", values=owner, error=error), status
+    return render_template("profile.html", values=owner, error=error, verified_id=profile_student_id()), status
 
 
 def verify_current_password():
@@ -98,6 +102,43 @@ def profile():
     if changing_email:
         return redirect(url_for("auth.login"), code=303)
     return redirect(url_for("users.profile", saved=1), code=303)
+
+
+@bp.post("/profile/student-id")
+@login_required
+def link_student_id():
+    value = request.form.get("student_id", "").strip()
+    with write_transaction() as connection:
+        user = require_current_user(connection)
+        if connection.execute("SELECT 1 FROM login_access WHERE user_id = ? AND id_hash IS NOT NULL",
+                              (user["id"],)).fetchone():
+            abort(409)
+        retry = reserve_attempt(connection, int(time.time()), [(f"link-id:{user['id']}", 8, 900)])
+        entry = connection.execute("SELECT * FROM student_directory WHERE email = ?", (user["email"],)).fetchone()
+        if (not retry and entry and accounts.names_match(entry, user["first_name"], user["last_name"])
+                and accounts.matches_password(entry["id_hash"], value)):
+            save_access(connection, user["id"], (entry["id_hash"], entry["masked_id"]))
+            start_login(connection, user, user["portal"], value)
+            return redirect(url_for("users.profile", linked=1, _anchor="student-id"), code=303)
+    if retry:
+        return render_profile("Too many attempts. Try again later.", 429)
+    return render_profile("Student ID not found for this profile. Check your ID or contact an administrator.", 400)
+
+
+@bp.post("/profile/delete")
+@login_required
+def delete_self():
+    if g.user["role"] == "SUPER_ADMIN" or request.form.get("confirm") != "delete":
+        abort(403)
+    try:
+        verify_current_password()
+    except accounts.InvalidAccount as error:
+        return render_profile(str(error), 400)
+    with write_transaction() as connection:
+        user = require_current_user(connection)
+        delete_account(connection, user, user)
+    g.clear_session = True
+    return redirect(url_for("auth.login", deleted=1), code=303)
 
 
 @bp.post("/profile/password")
@@ -191,7 +232,8 @@ def save_access(connection, user_id, credentials):
     if credentials is None:
         connection.execute("DELETE FROM login_access WHERE user_id = ?", (user_id,))
     else:
-        connection.execute("DELETE FROM student_directory WHERE email = (SELECT email FROM users WHERE id = ?)", (user_id,))
+        if credentials[0]:
+            connection.execute("DELETE FROM student_directory WHERE email = (SELECT email FROM users WHERE id = ?)", (user_id,))
         connection.execute(
             """INSERT INTO login_access(user_id, id_hash, masked_id) VALUES (?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET id_hash = excluded.id_hash, masked_id = excluded.masked_id""",
@@ -219,18 +261,22 @@ def students():
     except accounts.InvalidAccount as error:
         abort(400, str(error))
     with write_transaction() as connection:
-        admin_actor(connection)
+        actor = admin_actor(connection)
         user = connection.execute(
-            """SELECT u.id, u.first_name, u.last_name, u.role, u.status, r.submitted_hash
-               FROM users u LEFT JOIN registrations r ON r.user_id = u.id WHERE u.email = ?""", (email,),
+            """SELECT u.id, u.first_name, u.last_name, u.role, u.status, r.submitted_hash,
+                      a.user_id AS approved, a.id_hash
+               FROM users u LEFT JOIN registrations r ON r.user_id = u.id
+               LEFT JOIN login_access a ON a.user_id = u.id WHERE u.email = ?""", (email,),
         ).fetchone()
         if user:
-            if (user["role"] != "USER" or user["status"] != "ACTIVE" or not user["submitted_hash"]
-                    or not accounts.names_match(user, first, last)
-                    or not accounts.matches_password(user["submitted_hash"], value)):
+            if (user["status"] != "ACTIVE" or user["id_hash"] or not accounts.names_match(user, first, last)
+                    or (user["role"] != "USER" and user["id"] != actor["id"])):
                 abort(409, "This email is registered. Review the account in All users.")
-            save_access(connection, user["id"], credentials)
-            return redirect(url_for("users.index", saved=1), code=303)
+            if not user["approved"] and user["role"] == "USER":
+                if not user["submitted_hash"] or not accounts.matches_password(user["submitted_hash"], value):
+                    abort(409, "This email is registered. Review the account in All users.")
+                save_access(connection, user["id"], credentials)
+                return redirect(url_for("users.index", saved=1), code=303)
         result = connection.execute(
             """INSERT INTO student_directory(first_name, last_name, email, id_hash, masked_id)
                VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING""",
@@ -455,7 +501,7 @@ def request_deletion(user_id):
 
 
 def delete_account(connection, actor, target):
-    if actor["role"] != "SUPER_ADMIN" or target["role"] == "SUPER_ADMIN":
+    if target["role"] == "SUPER_ADMIN" or (actor["id"] != target["id"] and actor["role"] != "SUPER_ADMIN"):
         abort(403)
     uid = target["id"]
     connection.execute("DELETE FROM student_directory WHERE email = ?", (target["email"],))

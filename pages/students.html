@@ -4,6 +4,7 @@
 <section class="account-card account-card-wide">
     <h2>{{ tr('Student directory') }}</h2>
     <p class="muted">{{ tr('Add verified student details before signup. A match moves the student to All users. You can also verify a pending account by entering matching details here.') }}</p>
+    <p class="muted">{{ tr('Users approved without an ID can link a matching entry from My profile.') }}</p>
     {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
     <form method="post" class="account-form registration-id">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
