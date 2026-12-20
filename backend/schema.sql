@@ -123,6 +123,83 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS feed_categories (
+    id INTEGER PRIMARY KEY,
+    section TEXT NOT NULL CHECK(section IN ('community','deals')),
+    name TEXT NOT NULL COLLATE NOCASE,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    UNIQUE(section,name), UNIQUE(id,section)
+);
+CREATE TABLE IF NOT EXISTS publications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    section TEXT NOT NULL,
+    category_id INTEGER NOT NULL,
+    author INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    business TEXT, location TEXT, link TEXT, expires TEXT,
+    original INTEGER CHECK(original >= 0),
+    discounted INTEGER CHECK(discounted >= 0 AND discounted <= original),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(category_id,section) REFERENCES feed_categories(id,section)
+);
+CREATE INDEX IF NOT EXISTS feed_latest ON publications(section,id DESC);
+CREATE INDEX IF NOT EXISTS feed_category ON publications(category_id,id DESC);
+CREATE INDEX IF NOT EXISTS feed_author ON publications(author,id DESC);
+CREATE TABLE IF NOT EXISTS feed_files (
+    name TEXT PRIMARY KEY NOT NULL,
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    content BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feed_media ON feed_files(publication);
+CREATE TABLE IF NOT EXISTS feed_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    author INTEGER NOT NULL REFERENCES users(id),
+    parent INTEGER,
+    body TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(id,publication),
+    FOREIGN KEY(parent,publication) REFERENCES feed_comments(id,publication) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS feed_thread ON feed_comments(publication,id);
+CREATE INDEX IF NOT EXISTS feed_parent ON feed_comments(parent);
+CREATE TABLE IF NOT EXISTS feed_marks (
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL CHECK(kind IN ('reaction','bookmark')),
+    PRIMARY KEY(publication,kind,user_id)
+);
+CREATE INDEX IF NOT EXISTS feed_saved ON feed_marks(user_id,kind,publication);
+CREATE TABLE IF NOT EXISTS content_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter INTEGER NOT NULL REFERENCES users(id),
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    comment INTEGER,
+    reason TEXT NOT NULL,
+    resolved_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(comment,publication) REFERENCES feed_comments(id,publication) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS open_report ON content_reports(reporter,publication,ifnull(comment,0))
+    WHERE resolved_by IS NULL;
+CREATE INDEX IF NOT EXISTS report_queue ON content_reports(resolved_by,publication);
+CREATE TABLE IF NOT EXISTS moderation_blocks (
+    admin INTEGER NOT NULL REFERENCES users(id),
+    section TEXT NOT NULL CHECK(section IN ('community','deals')),
+    PRIMARY KEY(admin,section)
+);
+CREATE TABLE IF NOT EXISTS feed_activity (
+    notification INTEGER PRIMARY KEY REFERENCES notifications(id) ON DELETE CASCADE,
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS feed_limits (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+    since INTEGER NOT NULL, actions INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS feed_setup (key TEXT PRIMARY KEY);
+
 CREATE TABLE IF NOT EXISTS academic_resources (
     id INTEGER PRIMARY KEY,
     owner_id INTEGER NOT NULL REFERENCES users(id),

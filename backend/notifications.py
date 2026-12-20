@@ -10,10 +10,10 @@ CATEGORIES = {"EXCHANGE": "Exchanges", "ACADEMIC": "Academic", "CAMPUS": "Campus
 
 
 def notify(connection, user_id, category, message):
-    connection.execute(
+    return connection.execute(
         "INSERT INTO notifications (user_id, category, message) VALUES (?, ?, ?)",
         (user_id, category, message),
-    )
+    ).lastrowid
 
 
 @bp.route("/notifications", methods=["GET", "POST"])
@@ -40,8 +40,10 @@ def index():
     if not 0 < after < 2**63:
         abort(400)
     rows = db().execute(
-        "SELECT * FROM notifications WHERE user_id = ? AND id < ? "
-        "AND (? = '' OR category = ?) AND (? <> 'unread' OR read_at IS NULL) ORDER BY id DESC LIMIT 51",
+        "SELECT n.*, a.publication, p.section FROM notifications n "
+        "LEFT JOIN feed_activity a ON n.id=a.notification LEFT JOIN publications p ON p.id=a.publication "
+        "WHERE n.user_id = ? AND n.id < ? "
+        "AND (? = '' OR category = ?) AND (? <> 'unread' OR read_at IS NULL) ORDER BY n.id DESC LIMIT 51",
         (g.user["id"], after, category, category, filter_value),
     ).fetchall()
     return render_template("notifications.html", rows=rows[:50], more=len(rows) > 50,

@@ -1,4 +1,5 @@
 import os
+from importlib.util import find_spec
 from pathlib import Path
 
 import click
@@ -35,13 +36,18 @@ def create_app(config=None):
     app.teardown_appcontext(close_db)
     with app.app_context():
         init_db()
+        if find_spec(".social", __package__) is not None:
+            from . import social
+            social.seed_categories()
+            app.register_blueprint(social.bp)
+            app.cli.add_command(social.samples)
 
     @app.before_request
     def upload_limits():
         if request.endpoint == "wallet.import_browser":
             request.max_content_length = 12 * 1024 * 1024
             request.max_form_memory_size = request.max_content_length
-        limits = {"exchange.publish": 4, "resources.upload": 8, "schedule.analyze": 10}
+        limits = {"exchange.publish": 4, "resources.upload": 8, "schedule.analyze": 10, "social.compose": 12}
         if request.blueprint == "schedule":
             request.max_content_length = 512 * 1024
             request.max_form_memory_size = request.max_content_length
