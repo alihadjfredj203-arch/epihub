@@ -20,6 +20,13 @@ IMAGES = {"jpg": "JPEG", "jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}
 TEXT = ("txt", "md", "csv", "tex")
 FORMATS = ("pdf", *OFFICE, *LEGACY_OFFICE, *OPEN_DOCUMENT, *TEXT, "rtf", "epub", *IMAGES)
 PAGE_SIZE = 12
+GROUPS = {
+    "PDF": ("pdf",), "Documents": ("doc", "docx", "odt", "rtf", "epub"),
+    "Slides": ("ppt", "pptx", "odp"), "Spreadsheets": ("xls", "xlsx", "ods", "csv"),
+    "Images": tuple(IMAGES), "Text": ("txt", "md", "tex"),
+}
+ORDERS = {"Newest first": "r.id DESC", "Title A–Z": "casefold(r.title), r.id DESC",
+          "Smallest first": "length(r.content), r.id DESC"}
 MAX_SIZE = 8 * 1024 * 1024
 
 
@@ -68,13 +75,27 @@ def catalogue(user_id):
     kind = kind if kind in KINDS else ""
     conditions = ["r.owner_id = ?"] if mine else ["r.shared = 1", "u.status = 'ACTIVE'"]
     params = [user_id] if mine else []
+    selected = [group for group in GROUPS if group in request.args.getlist("format")]
+    order = request.args.get("sort")
+    if order not in ORDERS:
+        order = "Newest first"
+    favourites = request.args.get("favourites") == "1"
+    if favourites:
+        conditions.append("f.user_id IS NOT NULL")
+    if selected:
+        extensions = [ext for group in selected for ext in GROUPS[group]]
+        conditions.append("r.extension IN (" + ",".join("?" for _ in extensions) + ")")
+        params.extend(extensions)
     if kind:
         conditions.append("r.kind = ?")
         params.append(kind)
     if query:
         conditions.append("instr(casefold(r.title || ' ' || r.subject || ' ' || u.first_name || ' ' || u.last_name || ' ' || r.extension), ?) > 0")
         params.append(query.casefold())
-    source = " FROM academic_resources r JOIN users u ON u.id = r.owner_id WHERE " + " AND ".join(conditions)
+    source = """ FROM academic_resources r JOIN users u ON u.id = r.owner_id
+                 LEFT JOIN resource_favourites f ON f.resource_id = r.id AND f.user_id = ?
+                 WHERE """ + " AND ".join(conditions)
+    params.insert(0, user_id)
     connection = db()
     connection.create_function("casefold", 1, str.casefold)
     total = connection.execute("SELECT COUNT(*)" + source, params).fetchone()[0]
@@ -82,12 +103,13 @@ def catalogue(user_id):
     page = min(pages, max(1, request.args.get("resource_page", 1, type=int)))
     rows = connection.execute(
         """SELECT r.id, r.title, r.subject, r.kind, r.created_at, r.owner_id, r.shared, r.extension,
-                  length(r.content) AS size, u.first_name, u.last_name""" + source +
-        " ORDER BY r.id DESC LIMIT ? OFFSET ?", [*params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+                  length(r.content) AS size, u.first_name, u.last_name, f.user_id AS favourite""" + source +
+        " ORDER BY " + ORDERS[order] + " LIMIT ? OFFSET ?", [*params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
     ).fetchall()
     own_count = connection.execute("SELECT COUNT(*) FROM academic_resources WHERE owner_id = ?", (user_id,)).fetchone()[0]
     return dict(rows=rows, total=total, mine=mine, query=query, kind=kind, page=page, pages=pages,
-                own_count=own_count, kinds=KINDS, formats=FORMATS)
+                own_count=own_count, kinds=KINDS, formats=FORMATS, groups=GROUPS, selected=selected,
+                orders=ORDERS, order=order, favourites=favourites, offset=(page - 1) * PAGE_SIZE)
 
 
 @bp.get("/resources")
@@ -147,6 +169,29 @@ def visibility(resource_id):
         if not changed.rowcount:
             abort(404)
     return library_redirect("published" if value == "shared" else "private", True)
+
+
+@bp.post("/resources/<int:resource_id>/favourite")
+@login_required
+def favourite(resource_id):
+    value = request.form.get("saved")
+    if resource_id >= 2**63 or value not in ("0", "1"):
+        abort(400)
+    with write_transaction() as connection:
+        user_id = require_current_user(connection)["id"]
+        if value == "1":
+            if not connection.execute(
+                """SELECT 1 FROM academic_resources r JOIN users u ON u.id = r.owner_id
+                   WHERE r.id = ? AND (r.owner_id = ? OR (r.shared = 1 AND u.status = 'ACTIVE'))""",
+                (resource_id, user_id),
+            ).fetchone():
+                abort(404)
+            connection.execute("INSERT OR IGNORE INTO resource_favourites(resource_id,user_id) VALUES (?,?)",
+                               (resource_id, user_id))
+        else:
+            connection.execute("DELETE FROM resource_favourites WHERE resource_id = ? AND user_id = ?",
+                               (resource_id, user_id))
+    return "", 204
 
 
 @bp.get("/resources/<int:resource_id>")

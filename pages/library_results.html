@@ -1,19 +1,27 @@
 {% from "icons.html" import icon %}
 {% set scope = 'mine' if library.mine else none %}
 {% macro page_url(page) -%}
-{{ url_for('dashboard', scope=scope, resource_q=library.query, category=library.kind, resource_page=page, _anchor='library') }}
+{{ url_for('dashboard', scope=scope, resource_q=library.query, category=library.kind, resource_page=page, format=library.selected, sort=library.order, favourites=1 if library.favourites else none, _anchor='library') }}
 {%- endmacro %}
 {% if library.rows %}
-<p class="catalogue-count" role="status">{{ library.total }} {{ tr('document' if library.total == 1 else 'documents') }}</p>
+<p class="catalogue-count" role="status">{{ tr('Showing') }} {{ library.offset + 1 }}&ndash;{{ library.offset + library.rows|length }} {{ tr('of') }} {{ library.total }} {{ tr('document' if library.total == 1 else 'documents') }}</p>
 <ul class="resource-list" id="documentList">
     {% for resource in library.rows %}
     {% set download = url_for('resources.download', resource_id=resource.id) %}
     <li class="resource-card panel">
-        <div class="resource-heading">
-            <span class="document-icon" data-format="{{ resource.extension }}">{{ resource.extension|upper }}</span>
-            <div><small>{{ tr(resource.kind) }}</small><strong>{{ resource.subject }}</strong></div>
+        <div class="cover-stage">
+            <div aria-hidden="true" class="book-cover" data-kind="{{ resource.kind }}">
+                <span>EPIHUB</span>
+                <b>{{ resource.title }}</b>
+                <span>{{ resource.subject }}</span>
+            </div>
+            <button type="button" class="favourite" aria-label="{{ tr('Favourite') }} &middot; {{ resource.title }}" aria-pressed="{{ 'true' if resource.favourite else 'false' }}" data-url="{{ url_for('resources.favourite', resource_id=resource.id) }}">
+                {{ icon('heart') }}
+            </button>
         </div>
+        <div class="resource-heading"><span>{{ resource.extension|upper }}</span>{{ tr(resource.kind) }}</div>
         <h3>{{ resource.title }}</h3>
+        <strong class="resource-subject">{{ resource.subject }}</strong>
         <p class="document-author">{{ icon('user') }} {{ resource.first_name }} {{ resource.last_name }}</p>
         <small>{{ resource.created_at[:10] }} · {{ resource.size|filesizeformat(true) }}
             {% if library.mine %} · {{ tr('Published' if resource.shared else 'Private') }}{% endif %}
@@ -51,7 +59,7 @@
 {% else %}
 <div class="panel catalogue-empty" role="status">
     <span class="tile-icon">{{ icon('book') }}</span>
-    {% if library.kind or library.query %}
+    {% if library.kind or library.query or library.selected or library.favourites %}
     <h3>{{ tr('No matching documents.') }}</h3>
     <a href="{{ url_for('dashboard', scope=scope, _anchor='library') }}">{{ tr('Reset filters') }}</a>
     {% else %}

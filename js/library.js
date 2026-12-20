@@ -21,13 +21,14 @@
         input.setCustomValidity(input.files[0]?.size > 8 * 1024 * 1024 ? tr("Maximum file size is 8 MB.") : "");
     };
 
-    function search(delay) {
+    function search(delay, page = 1) {
         clearTimeout(timer);
         pending?.abort();
         pending = new AbortController();
         const {signal} = pending;
         timer = setTimeout(async () => {
             const params = new URLSearchParams(new FormData(filters));
+            if (page > 1) params.set("resource_page", page);
             feedback.hidden = true;
             try {
                 const response = await fetch(filters.dataset.results + "?" + params, {signal});
@@ -48,9 +49,43 @@
         search(0);
     };
     element("searchDocument").oninput = () => search(250);
-    element("filterDocument").onchange = () => search(0);
+    filters.onchange = () => search(0);
+    document.querySelector(".library-sort").onchange = () => search(0);
+    const mobile = matchMedia("(max-width: 760px)");
+    function fitFilters() {
+        element("filterPanel").open = !mobile.matches;
+    }
+    fitFilters();
+    mobile.addEventListener("change", fitFilters);
 
     results.addEventListener("click", async event => {
+        const favourite = event.target.closest(".favourite");
+        if (favourite) {
+            const saved = favourite.getAttribute("aria-pressed") !== "true";
+            feedback.hidden = true;
+            favourite.disabled = true;
+            try {
+                const response = await fetch(favourite.dataset.url, {
+                    method: "POST",
+                    body: new URLSearchParams({
+                        csrf_token: upload.querySelector("[name=csrf_token]").value,
+                        saved: saved ? "1" : "0",
+                    }),
+                });
+                if (response.status !== 204) throw new Error();
+                favourite.setAttribute("aria-pressed", String(saved));
+                if (filters.elements.favourites.checked || !favourite.isConnected) {
+                    const page = Number(new URLSearchParams(location.search).get("resource_page")) || 1;
+                    search(0, page);
+                }
+            } catch {
+                feedback.hidden = false;
+                feedback.textContent = tr("Could not update favourites. Try again.");
+            } finally {
+                favourite.disabled = false;
+            }
+            return;
+        }
         const preview = event.target.closest("a[data-preview]");
         if (!preview) return;
         const tab = window.open("about:blank", "_blank");

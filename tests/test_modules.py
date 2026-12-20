@@ -568,6 +568,31 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(self.post(alice, url + "/delete").status_code, 303)
         self.assertEqual(bob.get(url).status_code, 404)
 
+    def test_personal_favourites_respect_document_visibility(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        self.assertEqual(self.post(alice, "/resources", title="Orbital mechanics", kind="Course",
+                                   subject="Physics", visibility="shared",
+                                   file=(io.BytesIO(b"Chapter 1"), "notes.txt")).status_code, 303)
+        with self.app.app_context():
+            url = "/resources/" + str(db().execute("SELECT id FROM academic_resources").fetchone()[0])
+        save = url + "/favourite"
+        saved = "/resources?favourites=1"
+        self.assertEqual(bob.post(save, data={"saved": "1"}).status_code, 403)
+        self.assertEqual(self.post(bob, save, saved="invalid").status_code, 400)
+        for _ in range(2):
+            self.assertEqual(self.post(bob, save, saved="1").status_code, 204)
+        self.assertEqual(bob.get(saved).data.count(b'aria-pressed="true"'), 1)
+        self.assertNotIn(b"Orbital mechanics", alice.get(saved).data)
+        self.assertEqual(self.post(bob, save, saved="0").status_code, 204)
+        self.assertNotIn(b"Orbital mechanics", bob.get(saved).data)
+        self.assertEqual(self.post(bob, save, saved="1").status_code, 204)
+        self.assertEqual(self.post(alice, url + "/visibility", visibility="private").status_code, 303)
+        self.assertNotIn(b"Orbital mechanics", bob.get(saved).data)
+        self.assertEqual(self.post(bob, save, saved="1").status_code, 404)
+        self.assertEqual(self.post(alice, url + "/delete").status_code, 303)
+        with self.app.app_context():
+            self.assertIsNone(db().execute("SELECT 1 FROM resource_favourites").fetchone())
+
     def test_catalogue_formats_and_pagination(self):
         client = self.student("alice")
 
@@ -591,11 +616,22 @@ class ModuleTests(unittest.TestCase):
         self.assertNotIn(b"sample.pptx", client.get("/resources").data)
         self.assertIn(b"sample.pptx", client.get("/resources?resource_page=2").data)
         self.assertIn(b"sample.pptx", client.get("/resources?resource_q=pptx").data)
+        filtered = "/resources?format=Slides&format=Images&format=Text"
+        titles = client.get(filtered).data
+        self.assertNotIn(b"sample.docx", titles)
+        self.assertIn(b"sample.pptx", titles)
+        alphabetical = client.get(filtered + "&sort=Title+A–Z").data
+        self.assertLess(alphabetical.index(b"figure.png"), alphabetical.index(b"file-0.md"))
+        self.assertLess(alphabetical.index(b"file-0.md"), alphabetical.index(b"file-9.md"))
+        smallest = client.get(filtered + "&sort=Smallest+first").data
+        self.assertLess(smallest.index(b"file-0.md"), smallest.index(b"figure.png"))
+        self.assertLess(smallest.index(b"figure.png"), smallest.index(b"sample.pptx"))
 
     def test_private_pdf_upgrade(self):
         alice, bob = self.student("alice"), self.student("bob")
         with self.app.app_context():
             with db() as connection:
+                connection.execute("DROP TABLE resource_favourites")
                 connection.execute("DROP TABLE academic_resources")
                 connection.execute("""CREATE TABLE academic_resources AS SELECT 42 AS id, id AS owner_id,
                     'Private handout' AS title, 'Math' AS subject, 'Course' AS kind,
@@ -607,6 +643,8 @@ class ModuleTests(unittest.TestCase):
         self.assertNotIn(b"Private handout", bob.get("/resources").data)
         self.assertEqual(bob.get("/resources/42").status_code, 404)
         self.assertEqual(alice.get("/resources/42").data, b"%PDF-1.4\n%%EOF")
+        self.assertEqual(self.post(alice, "/resources/42/favourite", saved="1").status_code, 204)
+        self.assertIn(b"Private handout", alice.get("/resources?scope=mine&favourites=1").data)
 
     def test_private_resources_and_notification_read_state(self):
         alice = self.student("alice")

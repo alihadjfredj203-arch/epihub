@@ -10,21 +10,43 @@
         <a href="{{ url_for('dashboard', _anchor='library') }}" {% if not library.mine %}aria-current="page"{% endif %}>{{ tr('Shared catalogue') }}</a>
         <a href="{{ url_for('dashboard', scope='mine', _anchor='library') }}" {% if library.mine %}aria-current="page"{% endif %}>{{ tr('My documents') }} ({{ library.own_count }})</a>
     </nav>
-    <form class="library-filters" action="{{ url_for('dashboard', _anchor='library') }}" method="get" id="libraryFilters" data-results="{{ url_for('resources.results') }}">
-        {% if library.mine %}<input type="hidden" name="scope" value="mine">{% endif %}
-        <label><span class="sr-only">{{ tr('Search resources') }}</span>
-            <input type="search" id="searchDocument" name="resource_q" value="{{ library.query }}" maxlength="100" placeholder="{{ tr('Search by title, subject, author or format') }}">
-        </label>
-        <label><span class="sr-only">{{ tr('Category') }}</span>
-            <select name="category" id="filterDocument">
-                <option value="">{{ tr('All categories') }}</option>
-                {% for kind in library.kinds %}<option value="{{ kind }}" {% if library.kind == kind %}selected{% endif %}>{{ tr(kind) }}</option>{% endfor %}
-            </select>
-        </label>
-        <button type="submit" class="button-outline">{{ icon('search') }} {{ tr('Search') }}</button>
-    </form>
-    <p role="status" id="libraryStatus" hidden></p>
-    <div id="catalogueResults">{% include "library_results.html" %}</div>
+    <div class="catalogue-layout">
+        <form class="panel library-filters" action="{{ url_for('dashboard', _anchor='library') }}" method="get" id="libraryFilters" data-results="{{ url_for('resources.results') }}">
+            {% if library.mine %}<input type="hidden" name="scope" value="mine">{% endif %}
+            <details open id="filterPanel">
+                <summary>{{ tr('Filters') }}</summary>
+                <label><input type="checkbox" name="favourites" value="1" {% if library.favourites %}checked{% endif %}>{{ tr('Favourites only') }}</label>
+                <fieldset>
+                    <legend>{{ tr('Categories') }}</legend>
+                    {% for kind in ('',) + library.kinds %}
+                    <label><input type="radio" name="category" value="{{ kind }}" {% if library.kind == kind %}checked{% endif %}>{{ tr(kind or 'All categories') }}</label>
+                    {% endfor %}
+                </fieldset>
+                <fieldset>
+                    <legend>{{ tr('File type') }}</legend>
+                    {% for group in library.groups %}
+                    <label><input type="checkbox" name="format" value="{{ group }}" {% if group in library.selected %}checked{% endif %}>{{ tr(group) }}</label>
+                    {% endfor %}
+                </fieldset>
+                <a class="text-link" href="{{ url_for('dashboard', scope='mine' if library.mine else none, _anchor='library') }}">{{ tr('Reset filters') }}</a>
+            </details>
+        </form>
+        <div class="library-main">
+            <div class="library-search">
+                <input form="libraryFilters" type="search" id="searchDocument" name="resource_q" value="{{ library.query }}" maxlength="100" aria-label="{{ tr('Search resources') }}" placeholder="{{ tr('Search by title, subject, author or format') }}">
+                <button form="libraryFilters" type="submit" class="button-outline">{{ icon('search') }} {{ tr('Search') }}</button>
+            </div>
+            <fieldset class="library-sort">
+                <legend class="sr-only">{{ tr('Sort by') }}</legend>
+                <strong aria-hidden="true">{{ tr('Sort by') }}</strong>
+                {% for order in library.orders %}
+                <label><input type="radio" class="sr-only" form="libraryFilters" name="sort" value="{{ order }}" {% if library.order == order %}checked{% endif %}>{{ tr(order) }}</label>
+                {% endfor %}
+            </fieldset>
+            <p role="status" id="libraryStatus" hidden></p>
+            <div id="catalogueResults">{% include "library_results.html" %}</div>
+        </div>
+    </div>
     <dialog class="search-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
         <form class="module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
             <h3 id="uploadTitle">{{ tr('Add document') }}</h3>

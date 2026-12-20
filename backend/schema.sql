@@ -217,6 +217,12 @@ CREATE INDEX IF NOT EXISTS academic_resources_owner ON academic_resources(owner_
 CREATE INDEX IF NOT EXISTS academic_resources_shared ON academic_resources(shared, id DESC);
 -- End library schema
 
+CREATE TABLE IF NOT EXISTS resource_favourites (
+    resource_id INTEGER NOT NULL REFERENCES academic_resources(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY(resource_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS timetable_imports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
