@@ -10,10 +10,19 @@
     {% set download = url_for('resources.download', resource_id=resource.id) %}
     <li class="resource-card panel">
         <div class="cover-stage">
-            <div aria-hidden="true" class="book-cover" data-kind="{{ resource.kind }}">
-                <span>EPIHUB</span>
-                <b>{{ resource.title }}</b>
-                <span>{{ resource.subject }}</span>
+            <div aria-hidden="true" class="document-cover">
+                <svg viewBox="0 0 160 192" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+                    <path fill="var(--surface)" d="M3 23H139V189H3Z"/>
+                    <path fill="var(--tint)" d="M20 3H129L157 31V172H20Z"/>
+                    <path fill="var(--surface)" d="M129 3V31H157Z"/>
+                    <path opacity=".45" d="M35 139H100M111 139H141M35 153H61M72 153H141"/>
+                </svg>
+                <div class="document-print">
+                    <span class="cover-brand">EPIHUB</span>
+                    <span class="cover-kind">{{ tr(resource.kind) }}</span>
+                    <b>{{ resource.subject }}</b>
+                    {% if resource.level %}<span class="cover-level">{{ resource.level }}</span>{% endif %}
+                </div>
             </div>
             <button type="button" class="favourite" aria-label="{{ tr('Favourite') }} &middot; {{ resource.title }}" aria-pressed="{{ 'true' if resource.favourite else 'false' }}" data-url="{{ url_for('resources.favourite', resource_id=resource.id) }}">
                 {{ icon('heart') }}
