@@ -342,6 +342,15 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(len(cards), 1)
         self.assertEqual((cards[0]["demo_number"], cards[0]["revision"]), ("DEMO-12345678", 3))
 
+    @patch.dict("sys.modules", {"qrcode": None})
+    def test_wallet_without_qr_package(self):
+        alice = self.student("alice")
+        self.post(alice, "/wallet/transactions", type="income", description="Test", amount=10, request_id=str(uuid4()))
+        self.assertEqual(alice.get(DASHBOARD).status_code, 200)
+        url = "/wallet/payments"
+        self.assertEqual(self.post(alice, url, method="qr", amount=5).status_code, 503)
+        self.assertEqual(self.post(alice, url, method="code", amount=5).status_code, 200)
+
     def test_wallet_phone_payment(self):
         alice = self.student("alice")
         bob = self.student("bob")

@@ -3,7 +3,6 @@ import io
 import secrets
 import time
 
-import qrcode
 from flask import Blueprint, abort, current_app, g, render_template, request, send_file, url_for
 
 from .db import db, write_transaction
@@ -13,6 +12,17 @@ from .wallet import campus_today, millimes, summary
 bp = Blueprint("payments", __name__, url_prefix="/wallet/payments")
 phone = Blueprint("phone", __name__)
 LIFETIME = 300
+
+
+def qr_encoder():
+    # An older deployment can still serve the site and four-digit payments.
+    try:
+        import qrcode
+    except ModuleNotFoundError as error:
+        if error.name != "qrcode":
+            raise
+        return None
+    return qrcode
 
 
 def phone_link(token):
@@ -27,6 +37,8 @@ def start():
     amount = millimes(request.form.get("amount"))
     if not amount or method not in ("qr", "code"):
         abort(400)
+    if method == "qr" and qr_encoder() is None:
+        return {"error": "QR codes are unavailable. Choose the 4-digit code instead."}, 503
     now = int(time.time())
     code = f"{secrets.randbelow(10000):04d}" if method == "code" else None
     token = secrets.token_urlsafe(9 if code else 32)
@@ -72,7 +84,10 @@ def qr(token):
     if row["code_hash"] or state(row) != "pending":
         abort(404)
     image = io.BytesIO()
-    qrcode.make(phone_link(token)).save(image, format="PNG")
+    encoder = qr_encoder()
+    if encoder is None:
+        abort(503)
+    encoder.make(phone_link(token)).save(image, format="PNG")
     image.seek(0)
     return send_file(image, mimetype="image/png")
 
