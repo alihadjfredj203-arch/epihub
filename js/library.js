@@ -156,7 +156,7 @@
         const count = element("readerCount");
         count.textContent = "";
         status.hidden = false;
-        status.textContent = tr("Loading document?");
+        status.textContent = tr("Loading...");
         const pdf = format === "pdf";
         try {
             const url = pdf ? download.href + "/preview/" + number : download.href;

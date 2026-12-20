@@ -48,7 +48,7 @@
   "Project": "Projet",
   "Maximum file size is 8 MB.": "La taille maximale du fichier est de 8 Mo.",
   "Could not load documents. Refresh and try again.": "Impossible de charger les documents. Actualisez la page et réessayez.",
-  "Loading document…": "Chargement du document…",
+  "Loading...": "Chargement...",
   "Could not open this document. Try downloading it.": "Impossible d’ouvrir ce document. Essayez de le télécharger.",
   "Enter a title and subject, select a category, and choose a document.": "Saisissez un titre et une matière, sélectionnez une catégorie et choisissez un document.",
   "Choose a supported document no larger than 8 MB that matches its file extension.": "Choisissez un document pris en charge de 8 Mo maximum dont le format correspond à son extension.",
