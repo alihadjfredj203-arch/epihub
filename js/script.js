@@ -338,7 +338,7 @@ async function loadDemoCard() {
     }
     element("demoTitle").textContent = "Simulate a card top-up";
     element("demoCard").hidden = false;
-    element("demoNumber").textContent = "DEMO ???? " + card.demo_number.slice(-4);
+    element("demoNumber").textContent = "DEMO XXXX " + card.demo_number.slice(-4);
     element("demoHolder").textContent = card.alias;
     element("demoExpiry").textContent = "EXP " + card.expiry.slice(5) + "/" + card.expiry.slice(2, 4);
     demoAmount.value = 50;
