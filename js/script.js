@@ -95,18 +95,22 @@ function bindAmountRange(low, high, output, scale) {
 
 const renderAmountRange = bindAmountRange(amountLow, amountHigh, element("amountRange"), 1000);
 
-function renderEntryAmount() {
-    const label = `${entrySlider.value} TND`;
-    element("transactionValue").value = label;
-    entrySlider.setAttribute("aria-valuetext", label);
-    const remaining = 1 - entrySlider.valueAsNumber / entrySlider.max;
-    entrySlider.parentElement.style.setProperty("--end", `calc(12px + (100% - 24px) * ${remaining})`);
-    entrySlider.setCustomValidity(entrySlider.valueAsNumber === 0 ? "Choose an amount above 0 TND." : "");
+function bindAmountPicker(slider, output) {
+    function render() {
+        const label = `${slider.value} TND`;
+        output.value = label;
+        slider.setAttribute("aria-valuetext", label);
+        const remaining = 1 - slider.valueAsNumber / slider.max;
+        slider.parentElement.style.setProperty("--end", `calc(12px + (100% - 24px) * ${remaining})`);
+        slider.setCustomValidity(slider.valueAsNumber === 0 ? "Choose an amount above 0 TND." : "");
+    }
+    slider.addEventListener("input", render);
+    slider.form.addEventListener("reset", () => queueMicrotask(render));
+    render();
 }
 
-entrySlider.addEventListener("input", renderEntryAmount);
-walletForm.addEventListener("reset", () => queueMicrotask(renderEntryAmount));
-renderEntryAmount();
+bindAmountPicker(entrySlider, element("transactionValue"));
+bindAmountPicker(element("paymentAmount"), element("paymentValue"));
 
 function showAmountPanel(open) {
     amountPanel.hidden = !open;

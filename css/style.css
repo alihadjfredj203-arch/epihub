@@ -313,7 +313,7 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .amount-slider input{position:absolute;z-index:1;appearance:none;width:calc(100% - 24px);height:44px;margin:0;padding:0;background:transparent;border:0;pointer-events:none}
 .amount-slider input+input{right:0}
 .transaction-picker .amount-slider{margin-bottom:0;--start:12px;--end:calc(100% - 12px)}
-#transactionSlider{width:100%;pointer-events:auto;cursor:pointer}
+.transaction-picker .amount-slider input{width:100%;pointer-events:auto;cursor:pointer}
 #wallet input[type=range]::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:2px solid var(--accent);background:var(--surface);pointer-events:auto;cursor:grab}
 #wallet input[type=range]::-moz-range-thumb{box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:2px solid var(--accent);background:var(--surface);pointer-events:auto;cursor:grab}
 .amount-slider input:focus-visible{outline:0}

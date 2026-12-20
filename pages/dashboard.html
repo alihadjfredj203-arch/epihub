@@ -1,5 +1,16 @@
 {% extends "app_shell.html" %}
 {% from "icons.html" import icon %}
+{% macro amount_picker(slider_id, output_id) %}
+<div class="transaction-picker">
+    <div class="transaction-heading">
+        <label for="{{ slider_id }}">Amount (TND)</label>
+        <output id="{{ output_id }}" for="{{ slider_id }}">0 TND</output>
+    </div>
+    <div class="amount-slider">
+        <input type="range" id="{{ slider_id }}" min="0" max="500" step="1" value="0">
+    </div>
+</div>
+{% endmacro %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <div class="dashboard" data-dashboard data-account="{{ g.user.id }}">
@@ -94,22 +105,14 @@
                 <div class="field-grid">
                 <label>Description<input type="text" id="description" maxlength="100" required></label>
                 <label>Type<select id="type"><option value="expense">Expense</option><option value="income">Recharge</option></select></label></div>
-                <div class="transaction-picker">
-                    <div class="transaction-heading">
-                        <label for="transactionSlider">Amount (TND)</label>
-                        <output id="transactionValue" for="transactionSlider">0 TND</output>
-                    </div>
-                    <div class="amount-slider">
-                        <input type="range" id="transactionSlider" min="0" max="500" step="1" value="0">
-                    </div>
-                </div>
+                {{ amount_picker('transactionSlider', 'transactionValue') }}
                 <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
             </form>
         </div>
         <dialog id="paymentDialog" class="search-dialog" aria-labelledby="paymentTitle">
             <h3 id="paymentTitle">Pay with my wallet</h3>
             <form id="paymentForm" class="module-form" action="{{ url_for('payments.start') }}" method="post">
-                <label>Payment amount (TND)<input type="number" id="paymentAmount" min="0.001" step="0.001" max="1000000" inputmode="decimal" required></label>
+                {{ amount_picker('paymentAmount', 'paymentValue') }}
                 <p class="muted">Choose how to confirm on your phone. This records an expense in your wallet tracker.</p>
                 <div class="actions">
                     <button type="submit" value="qr">QR code</button>
@@ -292,7 +295,7 @@
     </section>
     <noscript><p class="notice">Enable JavaScript to use the personal wallet and schedule.</p></noscript>
 </div>
-<script src="{{ url_for('js', filename='script.js') }}" defer></script>
+<script src="{{ url_for('js', filename='script.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>
 <script src="{{ url_for('js', filename='payments.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='timetable.js') }}" defer></script>
