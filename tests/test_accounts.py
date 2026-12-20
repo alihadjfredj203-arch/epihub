@@ -184,6 +184,13 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post(target, self.token("/profile"), role="SUPER_ADMIN",
                                    status="ACTIVE").status_code, 403)
 
+    def test_admin_login_requires_appointment_even_without_id_prompt(self):
+        self.register(approved=False)
+        with self.app.app_context(), db() as conn:
+            conn.execute("UPDATE users SET role = 'ADMIN' WHERE email = ?", (STUDENT,))
+        self.assertEqual(self.post("/login", self.token("/login"), portal="admin",
+                                   email=STUDENT, password=PASSWORD).status_code, 401)
+
     def test_access_approval_and_delegation(self):
         self.bootstrap()
         self.register(approved=False)
@@ -193,15 +200,16 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Access pending", self.login().data)
         self.assertEqual(self.login(portal="admin").status_code, 401)
         owner = self.app.test_client()
-        self.assertEqual(self.login(OWNER, owner, portal="admin").location, "/users")
+        self.assertEqual(self.post("/login", self.token("/login", owner), owner, portal="admin",
+                                   email=OWNER, password=PASSWORD).location, "/users")
         token = self.token("/users", owner)
         self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
                                    name="Wrong name", student_id="ST1234").status_code, 400)
         self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
                                    name="Sam River", student_id="ST1234").status_code, 303)
-        self.assertEqual(self.login(portal="admin").status_code, 401)
-        self.assertEqual(self.login(portal="admin", mode="id", student_id="1234").status_code, 401)
-        self.assertEqual(self.login(portal="admin", mode="id", student_id="ST1234").location, "/users")
+        self.assertEqual(self.login(portal="admin", password="wrong").status_code, 401)
+        self.assertEqual(self.post("/login", self.token("/login"), portal="admin",
+                                   email=STUDENT, password=PASSWORD).location, "/users")
         page = self.client.get("/users").data
         self.assertIn(b"XXX234", page)
         self.assertNotIn(b"ST1234", page)

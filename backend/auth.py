@@ -51,10 +51,12 @@ def login_candidate(connection, email):
 
 
 def access_error(user, portal, mode):
-    if portal not in ("admin", "user") or mode not in ("id", "none"):
-        return "Choose a login area and tell us if you have a student ID."
-    if portal == "admin" and user["role"] == "USER":
+    if portal == "admin":
+        if user["role"] == "SUPER_ADMIN" or (user["role"] == "ADMIN" and user["id_hash"]):
+            return None
         return "Admin login is restricted to appointed administrators."
+    if portal != "user" or mode not in ("id", "none"):
+        return "Choose a login area and tell us if you have a student ID."
     if user["role"] == "SUPER_ADMIN":
         if mode != "none":
             return "For the Super Admin account, choose No ID."

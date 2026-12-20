@@ -570,6 +570,7 @@ html:has(#documentReader[open]){overflow:hidden}
 .access-choice label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .access-hint{font-size:.83rem;color:var(--muted)}
 .access-hint label{margin-bottom:.4rem}
+.account-form:has([name=portal][value=admin]:checked) :is(#loginIdChoice,.access-hint){display:none}
 .access-choice:has(:checked)+.access-hint .id-initial,
 .access-choice:not(:has([value="id"]:checked))+.access-hint .id-required,
 .access-choice:not(:has([value="none"]:checked))+.access-hint .id-none{display:none}

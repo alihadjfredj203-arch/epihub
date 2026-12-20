@@ -37,10 +37,10 @@
         <p id="password-help">{{ tr('Use at least 15 characters.') }} {{ tr('An administrator must approve your account before you can log in.') }}</p>
         {% else %}
         {% set choice = values.get('id_mode') %}
-        <fieldset class="access-choice">
+        <fieldset class="access-choice" id="loginIdChoice">
             <legend>{{ tr('Do you have a student ID?') }}</legend>
-            <label><input type="radio" name="id_mode" value="id" required {% if choice == 'id' %}checked{% endif %}>{{ tr('I have an ID') }}</label>
-            <label><input type="radio" name="id_mode" value="none" required {% if choice == 'none' %}checked{% endif %}>{{ tr('No ID') }}</label>
+            <label><input type="radio" name="id_mode" value="id" {% if choice == 'id' %}checked{% endif %}>{{ tr('I have an ID') }}</label>
+            <label><input type="radio" name="id_mode" value="none" {% if choice == 'none' %}checked{% endif %}>{{ tr('No ID') }}</label>
         </fieldset>
         <div class="access-hint" aria-live="polite">
             <p class="id-initial">{{ tr('Choose the access option approved by your administrator.') }}</p>

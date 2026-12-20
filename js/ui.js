@@ -189,7 +189,12 @@ for (const form of document.querySelectorAll('form[enctype="multipart/form-data"
 for (const field of document.querySelectorAll(".access-hint [name=student_id]")) {
     const form = field.form;
     function syncStudentId() {
-        field.required = form.elements.id_mode.value === "id";
+        const admin = form.elements.portal?.value === "admin";
+        for (const option of form.querySelectorAll("#loginIdChoice input")) {
+            option.disabled = admin;
+            option.required = !admin;
+        }
+        field.required = !admin && form.elements.id_mode.value === "id";
         field.disabled = !field.required;
         if (field.disabled) field.value = "";
     }
