@@ -241,6 +241,11 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .chart-line meter::-webkit-meter-optimum-value{background:var(--brand);border-radius:10px}
 .chart-line:nth-of-type(2) meter::-webkit-meter-optimum-value{background:var(--green)}
 .wallet-history{margin-top:.8rem}
+#clearHistory{color:var(--accent)}
+#clearHistory:hover{background:var(--tint);border-color:var(--accent)}
+#clearDetails,#clearFeedback{margin-bottom:1rem;color:var(--muted);font-size:.9rem}
+#clearDetails{margin-top:.75rem}
+#clearHistoryDialog .actions{justify-content:flex-end}
 .history-filters,.history-footer,#historyDates,#historyPages{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}
 .history-filters{align-items:end;margin-bottom:1rem}
 .history-filters label{min-width:0}

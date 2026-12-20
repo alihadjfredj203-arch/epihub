@@ -151,6 +151,7 @@ function updateSummary(summary) {
     element("expenses").textContent = money.format(summary.expenses / 1000);
     element("recharges").textContent = money.format(summary.recharges / 1000);
     element("transactionCount").textContent = summary.count;
+    element("clearHistory").hidden = !summary.count;
     for (const [id, amount] of [["spendingMeter", summary.expenses], ["rechargeMeter", summary.recharges]]) {
         const meter = element(id);
         meter.max = Math.max(summary.expenses, summary.recharges, 1);
@@ -242,10 +243,38 @@ async function loadHistory(page = 1) {
 for (const field of [period, fromDate, toDate]) {
     field.addEventListener("change", () => loadHistory());
 }
-element("resetHistory").addEventListener("click", () => {
+function resetHistoryFilters() {
     period.value = "all";
     fromDate.value = toDate.value = "";
     setAmountFilter(null);
+}
+element("resetHistory").addEventListener("click", resetHistoryFilters);
+
+const clearDialog = element("clearHistoryDialog");
+const clearButton = element("clearHistory");
+const clearFeedback = element("clearFeedback");
+clearButton.addEventListener("click", () => {
+    clearFeedback.hidden = true;
+    clearDialog.dataset.count = element("transactionCount").textContent;
+    clearDialog.showModal();
+});
+element("cancelClear").addEventListener("click", () => clearDialog.close());
+element("confirmClear").addEventListener("click", async () => {
+    clearDialog.close();
+    clearButton.disabled = true;
+    clearFeedback.hidden = false;
+    clearFeedback.textContent = "Deleting transactions…";
+    try {
+        await walletPost(element("confirmClear").dataset.url, {confirm: "delete", count: clearDialog.dataset.count});
+        clearFeedback.textContent = "Transaction history deleted. Your balance is unchanged.";
+        element("walletFeedback").hidden = true;
+        resetHistoryFilters();
+        period.focus({preventScroll: true});
+    } catch (error) {
+        clearFeedback.textContent = error.message;
+    } finally {
+        clearButton.disabled = false;
+    }
 });
 
 async function walletPost(url, fields) {
@@ -256,7 +285,7 @@ async function walletPost(url, fields) {
     if (response.status === 403 || response.redirected) throw new Error("Please sign in again.");
     if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw new Error(details.error || "Could not save wallet records. Check the details and try again.");
+        throw new Error(details.error || "Could not update your wallet. Refresh and try again.");
     }
 }
 
@@ -279,6 +308,7 @@ walletForm.addEventListener("submit", async event => {
         });
         requestId = crypto.randomUUID();
         walletForm.reset();
+        clearFeedback.hidden = true;
         feedback.textContent = "Transaction recorded.";
         await loadHistory();
     } catch (error) {

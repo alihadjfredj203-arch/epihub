@@ -258,6 +258,29 @@ class ModuleTests(unittest.TestCase):
         for bounds in ["min_amount=1", "min_amount=-1&max_amount=2", "min_amount=2&max_amount=1"]:
             self.assertEqual(alice.get(f"{url}?{bounds}").status_code, 400)
 
+    def test_clear_wallet_history(self):
+        alice = self.student("alice")
+        bob = self.student("bob")
+        url = "/wallet/transactions"
+        clear = url + "/clear"
+        records = [dict(description="Lunch", amount=1, type="expense")] * 7
+        wallet = json.dumps(dict(balance=20, transactions=records))
+        for client in (alice, bob):
+            self.assertEqual(self.post(client, "/wallet/import", wallet=wallet).status_code, 204)
+        self.assertEqual(alice.post(clear, data={"confirm": "delete", "count": 7}).status_code, 403)
+        self.assertEqual(self.post(alice, clear, count=7).status_code, 400)
+        self.assertEqual(self.post(alice, clear, confirm="delete", count=6).status_code, 409)
+        self.assertEqual(self.post(alice, clear, confirm="delete", count=7).status_code, 204)
+        self.post(alice, "/wallet/import", wallet=wallet)
+        result = alice.get(url).get_json()
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(result["summary"], dict(balance=20000, expenses=0, recharges=0, count=0))
+        self.assertEqual(bob.get(url).get_json()["total"], 7)
+        self.assertEqual(self.post(alice, url, description="Bus", type="expense", amount=2,
+                                   request_id=str(uuid4())).status_code, 204)
+        self.assertEqual(self.post(alice, clear, confirm="delete", count=1).status_code, 204)
+        self.assertEqual(alice.get(url).get_json()["summary"]["balance"], 18000)
+
     def proposal(self, client, target, offer, contact=""):
         self.assertEqual(self.post(client, "/marketplace/propose", listing=target,
                                    offer=offer, contact=contact).status_code, 303)

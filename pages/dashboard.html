@@ -102,7 +102,19 @@
             </form>
         </div>
         <article class="panel wallet-history">
-            <div class="section-head"><h3>Transaction history</h3></div>
+            <div class="section-head">
+                <h3>Transaction history</h3>
+                <button type="button" class="button-outline" id="clearHistory" aria-haspopup="dialog" hidden>Delete all transactions</button>
+            </div>
+            <dialog id="clearHistoryDialog" class="search-dialog" aria-labelledby="clearTitle" aria-describedby="clearDetails">
+                <h3 id="clearTitle">Delete all transactions?</h3>
+                <p id="clearDetails">This permanently deletes your entire transaction history, including entries hidden by filters. Your balance stays the same. Expense and recharge totals reset to zero.</p>
+                <div class="actions">
+                    <button type="button" class="button-outline" id="cancelClear" autofocus>Cancel</button>
+                    <button type="button" id="confirmClear" data-url="{{ url_for('wallet.clear_history') }}">Delete all transactions</button>
+                </div>
+            </dialog>
+            <p id="clearFeedback" role="status" hidden></p>
             <div class="history-filters">
                 <label>Period
                     <select id="historyPeriod">

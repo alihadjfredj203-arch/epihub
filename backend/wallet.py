@@ -152,6 +152,27 @@ def record():
     return "", 204
 
 
+@bp.post("/transactions/clear")
+@login_required
+def clear_history():
+    if request.form.get("confirm") != "delete":
+        abort(400)
+    with write_transaction() as connection:
+        user_id = require_current_user(connection)["id"]
+        totals = summary(connection, user_id)
+        if totals["count"] != request.form.get("count", type=int):
+            return {"error": "Your history changed. Refresh and review it before deleting."}, 409
+        # Carry forward only the net balance. Browser import fingerprints are SHA-256 hex.
+        connection.execute(
+            """INSERT INTO wallet_imports (user_id, fingerprint, opening_millimes)
+               VALUES (?, ?, ?) ON CONFLICT(user_id, fingerprint) DO UPDATE SET
+               opening_millimes = opening_millimes + excluded.opening_millimes""",
+            (user_id, "cleared-history", totals["recharges"] - totals["expenses"]),
+        )
+        connection.execute("DELETE FROM wallet_transactions WHERE user_id = ?", (user_id,))
+    return "", 204
+
+
 @bp.post("/import")
 @login_required
 def import_browser():
