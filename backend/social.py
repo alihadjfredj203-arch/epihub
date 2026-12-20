@@ -3,6 +3,7 @@ from uuid import uuid4
 from flask import Blueprint, Response, abort, g, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestedRangeNotSatisfiable
 
+from . import community_bans
 from .db import db, write_transaction
 from .exchange import item_image
 from .notifications import notify
@@ -19,9 +20,22 @@ MAX_ID = 2**63 - 1
 VIDEO_MB = 25
 
 
+def community_actor(conn):
+    actor = require_current_user(conn)
+    if community_bans.active(conn, actor["id"]):
+        abort(403, "Community ban in effect")
+    return actor
+
+
 @bp.before_request
-def require_rules():
-    if not g.user or request.endpoint == "social.rules":
+def community_access():
+    if not g.user:
+        return
+    ban = community_bans.active(db(), g.user["id"])
+    if ban:
+        return render_template("community_banned.html", ban=ban,
+                               duration=community_bans.DURATIONS[ban["stage"] - 1]), 403
+    if request.endpoint == "social.rules":
         return
     if not db().execute("SELECT 1 FROM community_acceptances WHERE user_id=?", (g.user["id"],)).fetchone():
         if request.endpoint == "social.feed":
@@ -37,7 +51,7 @@ def rules():
         if request.form.get("accept") != "yes":
             abort(400, "Accept the Community rules first.")
         with write_transaction() as conn:
-            actor = require_current_user(conn)
+            actor = community_actor(conn)
             conn.execute("INSERT OR IGNORE INTO community_acceptances(user_id) VALUES (?)", (actor["id"],))
         return redirect(url_for("social.feed", post_id=post_id), code=303)
     accepted = db().execute("SELECT 1 FROM community_acceptances WHERE user_id=?", (g.user["id"],)).fetchone()
@@ -52,7 +66,7 @@ def report(post_id, comment_id=None):
     if not 1 <= len(reason) <= 500:
         abort(400, "Describe the problem in 1 to 500 characters.")
     with write_transaction() as conn:
-        user = require_current_user(conn)
+        user = community_actor(conn)
         post_by_id(post_id)
         if comment_id is not None and (comment_id > MAX_ID or not conn.execute(
             "SELECT 1 FROM community_comments WHERE id=? AND publication=?", (comment_id, post_id)
@@ -219,7 +233,7 @@ def compose():
     images = [item_image(upload) for upload in uploads]
     clip = read_video(videos[0]) if videos else None
     with write_transaction() as conn:
-        user = require_current_user(conn)
+        user = community_actor(conn)
         conn.execute("INSERT OR IGNORE INTO feed_categories(section,name) VALUES ('community','General')")
         post_id = conn.execute(
             """INSERT INTO publications(section,category_id,author,title,body)
@@ -257,7 +271,7 @@ def react(post_id):
     if kind not in REACTIONS:
         abort(400)
     with write_transaction() as conn:
-        user = require_current_user(conn)
+        user = community_actor(conn)
         post = post_by_id(post_id)
         key = (post_id, user["id"])
         old = conn.execute("SELECT reaction FROM feed_reactions WHERE publication=? AND user_id=?", key).fetchone()
@@ -279,7 +293,7 @@ def comment(post_id):
     if not 1 <= len(body) <= 1000:
         abort(400, "Enter a comment of 1 to 1,000 characters.")
     with write_transaction() as conn:
-        user = require_current_user(conn)
+        user = community_actor(conn)
         post = post_by_id(post_id)
         conn.execute("INSERT INTO feed_comments(publication,author,body) VALUES (?,?,?)",
                      (post_id, user["id"], body))
@@ -292,7 +306,7 @@ def comment(post_id):
 @login_required
 def delete(post_id, comment_id=None):
     with write_transaction() as conn:
-        user = require_current_user(conn)
+        user = community_actor(conn)
         post = post_by_id(post_id)
         if comment_id is None:
             if post["author"] != user["id"]:

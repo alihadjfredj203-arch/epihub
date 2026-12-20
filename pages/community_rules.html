@@ -21,6 +21,7 @@
             <li><strong>{{ tr(heading) }}</strong> {{ tr(text) }}</li>
         {% endfor %}
         </ol>
+        <p class="report-note">{{ tr('Community bans last 1 day, 1 week, then 1 month. A permanent ban requires Super Admin approval. Other campus services stay available.') }}</p>
         {% if accepted %}
         <a class="button" href="{{ url_for('social.feed') }}">{{ tr('Back to Community') }}</a>
         {% else %}

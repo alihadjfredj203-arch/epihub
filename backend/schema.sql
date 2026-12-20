@@ -339,6 +339,26 @@ CREATE TABLE IF NOT EXISTS community_acceptances (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     accepted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- Keep penalties independent of the lifetime of the reported post or comment.
+CREATE TABLE IF NOT EXISTS community_bans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    publication INTEGER NOT NULL,
+    comment INTEGER,
+    reason TEXT NOT NULL,
+    stage INTEGER NOT NULL CHECK(stage BETWEEN 1 AND 4),
+    state TEXT NOT NULL CHECK(state IN ('active','pending','declined')),
+    requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    started_at TEXT,
+    ends_at TEXT,
+    CHECK ((stage=4 AND ends_at IS NULL) OR (stage<4 AND state='active' AND ends_at IS NOT NULL)),
+    CHECK ((state='active') = (started_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS community_ban_item ON community_bans(publication,ifnull(comment,0));
+CREATE UNIQUE INDEX IF NOT EXISTS community_ban_stage ON community_bans(user_id,stage) WHERE state!='declined';
+CREATE INDEX IF NOT EXISTS community_ban_queue ON community_bans(state,id);
 CREATE TABLE IF NOT EXISTS community_hidden (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,

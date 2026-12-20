@@ -5,6 +5,33 @@
 <section class="account-card account-card-wide">
     <h2>{{ tr('Admin notifications') }}</h2>
     {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
+    {% if bans %}
+    <h3>{{ tr('Permanent Community ban requests') }} · {{ pending_bans }}</h3>
+    {% for ban in bans %}
+    <article class="admin-alert">
+        <div>
+            <span class="access-badge">{{ tr('Ban') }} #4 · {{ tr('Community') }}</span>
+            <h3>{{ ban.first_name }} {{ ban.last_name }}</h3>
+            {% if ban.requester_first %}<p>{{ tr('Requested by') }} {{ ban.requester_first }} {{ ban.requester_last }}</p>{% endif %}
+            <small>{{ ban.requested_at }} UTC</small>
+            <p><strong>{{ tr('Reason for report') }}</strong> · {{ ban.reason }}</p>
+            <p>{{ tr('Reported comment' if ban.comment else 'Post content') }} #{{ ban.comment or ban.publication }}</p>
+            <p>{{ ban.body if ban.body is not none else tr('Content removed') }}</p>
+            {% for file in ban.files %}
+            <a href="{{ url_for('moderation.media', name=file.name) }}" target="_blank" rel="noopener">
+                {{ tr('Video' if file.mime == 'video/mp4' else 'Photos') }} · {{ loop.index }}
+            </a>
+            {% endfor %}
+        </div>
+        <form method="post" class="actions" action="{{ url_for('moderation.permanent', ban_id=ban.id) }}"
+              data-confirm="{{ ban.first_name }} {{ ban.last_name }} — {{ tr('Confirm this Community ban decision?') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button name="action" value="approve">{{ tr('Approve permanent ban') }}</button>
+            <button name="action" value="decline" class="button-outline">{{ tr('Decline') }}</button>
+        </form>
+    </article>
+    {% endfor %}
+    {% endif %}
     {% if reports %}
     <article class="admin-alert">
         <h3>{{ tr('Reported Community posts and comments') }} · {{ reports }}</h3>
@@ -82,7 +109,7 @@
     {% endfor %}
     <div class="actions">
         {% if page > 1 %}<a href="{{ url_for('users.inbox', page=page-1) }}">{{ tr('Previous') }}</a>{% endif %}
-        {% if more or no_id_pending > page * 25 or new_accounts > page * 25 %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
+        {% if more or no_id_pending > page * 25 or new_accounts > page * 25 or pending_bans > page * 25 %}<a href="{{ url_for('users.inbox', page=page+1) }}">{{ tr('Next page') }}</a>{% endif %}
     </div>
 </section>
 {% endblock %}

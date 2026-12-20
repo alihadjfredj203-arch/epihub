@@ -34,7 +34,11 @@ def admin_badge():
     new_accounts = db().execute("SELECT COUNT(*)" + UNREAD_REGISTRATIONS, (g.user["id"],)).fetchone()[0]
     reports = db().execute("""SELECT COUNT(*) FROM content_reports r JOIN publications p ON p.id=r.publication
                               WHERE p.section='community' AND r.resolved_by IS NULL""").fetchone()[0]
-    return {"admin_unread": count + pending + new_accounts + reports, "no_id_pending": pending, "reports": reports,
+    bans = 0
+    if g.user["role"] == "SUPER_ADMIN":
+        bans = db().execute("SELECT COUNT(*) FROM community_bans WHERE state='pending'").fetchone()[0]
+    return {"admin_unread": count + pending + new_accounts + reports + bans, "no_id_pending": pending,
+            "reports": reports, "pending_bans": bans,
             "chat_unread": chat, "new_accounts": new_accounts}
 
 
@@ -455,7 +459,17 @@ def inbox():
         + UNREAD_REGISTRATIONS + " ORDER BY u.id DESC LIMIT 25 OFFSET ?",
         (g.user["id"], (page - 1) * 25),
     ).fetchall()
-    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page,
+    bans = db().execute(
+        """SELECT b.*, u.first_name, u.last_name, a.first_name AS requester_first, a.last_name AS requester_last,
+                  CASE WHEN b.comment IS NULL THEN p.body ELSE c.body END AS body
+           FROM community_bans b JOIN users u ON u.id=b.user_id LEFT JOIN users a ON a.id=b.requested_by
+           LEFT JOIN publications p ON p.id=b.publication LEFT JOIN feed_comments c ON c.id=b.comment
+           WHERE b.state='pending' ORDER BY b.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
+    ).fetchall() if owner else []
+    bans = [dict(ban, files=db().execute(
+        "SELECT name,mime FROM feed_files WHERE publication=? ORDER BY rowid", (ban["publication"],)
+    ).fetchall()) for ban in bans]
+    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page, bans=bans,
                            owner=owner, access_requests=requests, registrations=registrations)
 
 

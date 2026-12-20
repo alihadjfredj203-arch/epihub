@@ -38,7 +38,7 @@
             <div class="section-head"><h2>{{ tr('Recent notifications') }}</h2><a href="{{ url_for('notifications.index') }}" class="text-link">{{ tr('View all') }} {{ icon('arrow') }}</a></div>
             <ul class="activity-list">
                 {% for item in recent %}
-                <li>{% if not item.read_at %}<span class="status-dot" aria-label="{{ tr('Unread') }}"></span>{% endif %}<span>{{ item.message }}<small>{{ tr(item.category | title) }} · {{ item.created_at }} UTC</small></span></li>
+                <li>{% if not item.read_at %}<span class="status-dot" aria-label="{{ tr('Unread') }}"></span>{% endif %}<span>{{ item.message|notification_text }}<small>{{ tr(item.category | title) }} · {{ item.created_at }} UTC</small></span></li>
                 {% else %}<li>{{ tr('No notifications yet.') }}</li>{% endfor %}
             </ul>
         </section>

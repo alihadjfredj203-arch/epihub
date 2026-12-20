@@ -1,0 +1,25 @@
+{% extends "app_shell.html" %}
+{% block title %}{{ tr('Community ban in effect') }}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('css', filename='community.css') }}">{% endblock %}
+{% block content %}
+<section class="community">
+    <header class="community-heading">
+        <p class="eyebrow">EPIHUB · {{ tr('Community') }}</p>
+        <h1>{{ tr('Community ban in effect') }}</h1>
+    </header>
+    <div class="campus-post">
+        {% if ban.ends_at %}
+        <h2>{{ tr('Temporary ban') }} · {{ tr(duration) }}</h2>
+        <p>{{ tr('You are banned from Community until') }}
+            <strong><time datetime="{{ ban.ends_at|replace(' ', 'T') }}Z">{{ ban.ends_at }} UTC</time>.</strong>
+        </p>
+        <p>{{ tr('Access returns automatically at that time.') }}</p>
+        {% else %}
+        <h2>{{ tr('You are permanently banned from Community.') }}</h2>
+        <p>{{ tr('This ban has no end date.') }}</p>
+        {% endif %}
+        <p class="muted">{{ tr('You can still use the rest of EPIHUB.') }}</p>
+        <a class="button" href="{{ url_for('dashboard') }}">{{ tr('Overview') }}</a>
+    </div>
+</section>
+{% endblock %}

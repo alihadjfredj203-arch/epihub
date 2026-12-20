@@ -4,6 +4,7 @@
 {% block content %}
 <section class="community">
     <h2>{{ tr('Community reports') }}</h2>
+    <p class="muted">{{ tr('Community bans last 1 day, 1 week, then 1 month. A permanent ban requires Super Admin approval. Other campus services stay available.') }}</p>
     <nav class="tabs">
         <a href="{{ url_for('moderation.index') }}" {% if not hidden %}aria-current="page"{% endif %}>{{ tr('Open reports') }} · {{ reports }}</a>
         <a href="{{ url_for('moderation.index', tab='hidden') }}" {% if hidden %}aria-current="page"{% endif %}>{{ tr('Hidden content') }}</a>
@@ -28,6 +29,20 @@
             {% else %}<a href="{{ src }}"><img src="{{ src }}" loading="lazy" alt="{{ tr('Original post') }}"></a>{% endif %}
         {% endfor %}
         {% if item.comment %}</details>{% endif %}
+        <div class="report-note">
+            {% if item.ban_status %}
+            <strong>{{ tr(item.ban_status) }}</strong>
+            {% elif item.stage %}
+            {% set label = tr('Request permanent ban') if item.stage == 4 else tr('Ban from Community') ~ ' · ' ~ tr(durations[item.stage - 1]) %}
+            <form class="actions" method="post" action="{{ url_for('moderation.ban', item_id=item.id, hidden=hidden) }}"
+                  data-confirm="{{ item.first_name }} {{ item.last_name }} — {{ label }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="stage" value="{{ item.stage }}">
+                <strong>{{ tr('Ban') }} #{{ item.stage }}</strong>
+                <button>{{ label }}</button>
+            </form>
+            {% endif %}
+        </div>
         <div class="actions">
             {% set endpoint = url_for('moderation.decide', item_id=item.id, hidden=hidden) %}
             <form class="actions" method="post" action="{{ endpoint }}">

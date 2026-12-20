@@ -1,5 +1,6 @@
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, g, redirect, render_template, request, url_for
 
+from . import community_bans
 from .db import db, write_transaction
 from .security import roles_required
 from .social import MAX_ID, stream_video
@@ -22,7 +23,7 @@ def index():
         abort(400)
     source = HIDDEN if hidden else QUEUE
     rows = db().execute(
-        f"""SELECT r.*, p.body AS post_text, c.body AS comment_text, u.first_name, u.last_name
+        f"""SELECT r.*, p.body AS post_text, c.body AS comment_text, u.first_name, u.last_name, u.id AS author
             FROM ({source}) r JOIN publications p ON r.publication=p.id
             LEFT JOIN feed_comments c ON r.comment=c.id
             JOIN users u ON u.id=coalesce(c.author,p.author)
@@ -33,8 +34,43 @@ def index():
         files = db().execute(
             "SELECT name,mime FROM feed_files WHERE publication=? ORDER BY rowid", (row["publication"],)
         ).fetchall()
-        items.append(dict(row, files=files))
-    return render_template("reports.html", items=items, more=len(rows) > 20, hidden=hidden, view="reports")
+        status, stage = community_bans.next_action(db(), row)
+        items.append(dict(row, files=files, ban_status=status, stage=stage))
+    return render_template("reports.html", items=items, more=len(rows) > 20, hidden=hidden, view="reports",
+                           durations=community_bans.DURATIONS)
+
+
+@bp.post("/<int:item_id>/ban", defaults={"hidden": False})
+@bp.post("/hidden/<int:item_id>/ban", defaults={"hidden": True})
+@admin_required
+def ban(item_id, hidden):
+    if item_id > MAX_ID:
+        abort(404)
+    source = HIDDEN if hidden else QUEUE
+    with write_transaction() as conn:
+        actor = admin_actor(conn)
+        item = conn.execute(
+            f"""SELECT r.*, coalesce(c.author,p.author) AS author
+                FROM ({source}) r JOIN publications p ON p.id=r.publication
+                LEFT JOIN feed_comments c ON c.id=r.comment AND c.publication=p.id
+                WHERE r.id=? AND p.section='community'""", (item_id,)
+        ).fetchone()
+        if not item:
+            abort(409, "This item has already been reviewed or removed.")
+        community_bans.issue(conn, item, actor, request.form.get("stage", type=int))
+    return redirect(url_for("moderation.index", tab="hidden" if hidden else None, saved=1), code=303)
+
+
+@bp.post("/permanent/<int:ban_id>")
+@roles_required("SUPER_ADMIN")
+def permanent(ban_id):
+    action = request.form.get("action")
+    if ban_id > MAX_ID or action not in ("approve", "decline"):
+        abort(400)
+    with write_transaction() as conn:
+        actor = admin_actor(conn, super_only=True)
+        community_bans.review(conn, ban_id, actor, action == "approve")
+    return redirect(url_for("users.inbox", saved=1), code=303)
 
 
 @bp.get("/media/<name>")
@@ -44,7 +80,9 @@ def media(name):
         """SELECT f.mime, length(f.content) AS size FROM feed_files f JOIN publications p ON p.id=f.publication
            WHERE f.name=? AND p.section='community' AND (
              EXISTS(SELECT 1 FROM content_reports WHERE publication=p.id AND resolved_by IS NULL)
-             OR EXISTS(SELECT 1 FROM community_hidden WHERE publication=p.id))""", (name,)
+             OR EXISTS(SELECT 1 FROM community_hidden WHERE publication=p.id)
+             OR (? AND EXISTS(SELECT 1 FROM community_bans WHERE publication=p.id AND state='pending')))""",
+        (name, g.user["role"] == "SUPER_ADMIN"),
     ).fetchone()
     if not row:
         abort(404)

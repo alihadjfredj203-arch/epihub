@@ -62,8 +62,81 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(self.post(client, "/community/rules", accept="yes").status_code, 303)
         return client
 
-    def test_community_rules_and_moderation(self):
+    def moderator(self, name, role="ADMIN"):
         from backend.accounts import protected_id
+        self.student(name)
+        email = name + "@example.com"
+        with self.app.app_context(), db() as conn:
+            conn.execute("UPDATE users SET role=? WHERE email=?", (role, email))
+            conn.execute("UPDATE login_access SET id_hash=?,masked_id=? WHERE user_id=(SELECT id FROM users WHERE email=?)",
+                         (*protected_id("ID-" + name), email))
+        admin = self.app.test_client()
+        self.assertEqual(self.post(admin, "/login", self.token(admin, "/login"), portal="admin",
+                                   email=email, password=PASSWORD).status_code, 303)
+        return admin
+
+    def test_community_ban_escalation(self):
+        from datetime import datetime, timedelta
+        author, reader = self.member("author"), self.member("reader")
+        staff, owner = self.moderator("staff"), self.moderator("owner", "SUPER_ADMIN")
+        queue, inbox = "/admin/reports", "/admin/notifications"
+        photo = io.BytesIO()
+        Image.new("RGB", (20, 20), "red").save(photo, "PNG")
+        photo.seek(0)
+        self.post(reader, "/community/publish", photos=(photo, "photo.png"))
+        media = re.search(rb'src="(/community/photos/[^"]+)"', reader.get("/community").data)[1].decode()
+        self.post(author, "/community/1/comment", body="First incident")
+        self.post(reader, "/community/1/comments/1/report", reason="Abuse")
+        for i in range(2, 6):
+            self.post(author, "/community/publish", body=f"Post {i}")
+            self.post(reader, f"/community/{i}/report", reason="Abuse")
+        self.assertEqual(self.post(reader, queue + "/1/ban", stage=1).status_code, 403)
+        self.assertEqual(self.post(staff, queue + "/1/ban", stage=4).status_code, 409)
+        start = datetime(2028, 1, 23, 12, 0)
+        with patch("backend.community_bans.now_utc", return_value=start) as clock:
+            for stage, end in enumerate([datetime(2028, 1, 24, 12), datetime(2028, 1, 31, 12),
+                                         datetime(2028, 2, 29, 12)], 1):
+                path = f"{queue}/{stage}/ban"
+                self.assertIn(f'action="{path}"'.encode(), staff.get(queue).data)
+                self.assertEqual(self.post(staff, path, stage=stage).status_code, 303)
+                self.assertEqual(self.post(owner, path, stage=stage).status_code, 409)
+                self.assertEqual(self.post(staff, f"{queue}/{stage+1}/ban", stage=stage+1).status_code, 409)
+                notice = author.get("/community")
+                self.assertEqual(notice.status_code, 403)
+                self.assertIn(f"{end} UTC".encode(), notice.data)
+                self.assertIn(f"{end} UTC".encode(), author.get("/notifications").data)
+                self.assertEqual(reader.get("/community").status_code, 200)
+                for url in (DASHBOARD, "/profile", MARKET):
+                    self.assertEqual(author.get(url).status_code, 200)
+                for url in (media, "/community/1", "/community/rules"):
+                    self.assertEqual(author.get(url).status_code, 403)
+                for url in ("publish", "1/react", "1/comment", "1/report", "2/delete"):
+                    self.assertEqual(self.post(author, "/community/" + url).status_code, 403)
+                clock.return_value = end - timedelta(seconds=1)
+                self.assertEqual(author.get("/community").status_code, 403)
+                clock.return_value = end
+                self.assertEqual(author.get("/community").status_code, 200)
+                self.assertEqual(self.post(owner, path, stage=stage+1).status_code, 409)
+            self.assertIn(b"Request permanent ban", staff.get(queue).data)
+            for idx, action in [(4, "decline"), (5, "approve")]:
+                self.assertEqual(self.post(staff, f"{queue}/{idx}/ban", stage=4).status_code, 303)
+                self.assertEqual(author.get("/community").status_code, 200)
+                self.assertNotIn(b"permanently banned", author.get("/notifications").data)
+                self.assertEqual(owner.get(inbox + "/count").json["pending_bans"], 1)
+                self.assertNotIn(b"Approve permanent ban", staff.get(inbox).data)
+                review = f"{queue}/permanent/{idx}"
+                self.assertIn(review.encode(), owner.get(inbox).data)
+                self.assertEqual(self.post(staff, review, action="approve").status_code, 403)
+                self.assertEqual(self.post(owner, review, action=action).status_code, 303)
+                self.assertEqual(self.post(owner, review, action="approve").status_code, 409)
+                self.assertEqual(owner.get(inbox + "/count").json["pending_bans"], 0)
+            self.post(staff, queue + "/5", action="delete")
+            clock.return_value = datetime(2040, 1, 1)
+            self.assertIn(b"permanently banned", author.get("/community").data)
+            self.assertIn(b"permanently banned", author.get("/notifications").data)
+            self.assertEqual(author.get(DASHBOARD).status_code, 200)
+
+    def test_community_rules_and_moderation(self):
         author = self.member("author")
         viewer = self.student("reader")
         picture = io.BytesIO()
@@ -86,18 +159,7 @@ class ModuleTests(unittest.TestCase):
         queue = "/admin/reports"
         self.assertEqual(viewer.get(queue).status_code, 403)
         self.assertEqual(self.post(viewer, queue + "/1", action="delete").status_code, 403)
-        admins = []
-        for name in ("staff", "other"):
-            self.student(name)
-            with self.app.app_context(), db() as conn:
-                conn.execute("UPDATE users SET role='ADMIN' WHERE email=?", (name + "@example.com",))
-                conn.execute("UPDATE login_access SET id_hash=?,masked_id=? WHERE user_id=(SELECT id FROM users WHERE email=?)",
-                             (*protected_id("ID-" + name), name + "@example.com"))
-            admin = self.app.test_client()
-            self.assertEqual(self.post(admin, "/login", self.token(admin, "/login"), portal="admin",
-                                       email=name + "@example.com", password=PASSWORD).status_code, 303)
-            admins.append(admin)
-        staff, other = admins
+        staff, other = self.moderator("staff"), self.moderator("other")
         inbox = "/admin/notifications"
         baseline = staff.get(inbox + "/count").json["admin_unread"]
         self.assertEqual(self.post(viewer, path + "/report", reason=" ").status_code, 400)
@@ -105,7 +167,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("sent", self.post(viewer, path + "/report", reason="Spam").location)
         self.assertIn("pending", self.post(viewer, path + "/report", reason="Spam").location)
         self.post(author, path + "/comments/1/report", reason="Insult")
-        for admin in admins:
+        for admin in (staff, other):
             self.assertEqual(admin.get(inbox + "/count").json["admin_unread"], baseline + 2)
             self.assertIn(b"Review reports", admin.get(inbox).data)
             review = admin.get(queue).data

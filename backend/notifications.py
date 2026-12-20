@@ -3,10 +3,21 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 from flask.cli import with_appcontext
 
 from .db import db, write_transaction
+from .i18n import translate
 from .security import login_required, require_current_user
 
 bp = Blueprint("notifications", __name__)
 CATEGORIES = {"EXCHANGE": "Exchanges", "ACADEMIC": "Academic", "CAMPUS": "Campus"}
+
+
+@bp.app_template_filter("notification_text")
+def notification_text(message):
+    prefix = "You are banned from Community until"
+    if message.startswith(prefix + " "):
+        return translate(prefix) + message[len(prefix):]
+    if message == "You are permanently banned from Community.":
+        return translate(message)
+    return message
 
 
 def notify(connection, user_id, category, message):
