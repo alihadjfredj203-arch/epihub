@@ -572,7 +572,11 @@ html:has(#documentReader[open]){overflow:hidden}
 .access-hint label{margin-bottom:.4rem}
 .registration-id{display:grid;gap:.55rem;padding:1rem;background:var(--soft);border:1px solid var(--line);border-radius:var(--small-radius);overflow-wrap:anywhere}
 .registration-id button{justify-self:start}
-.profile-option summary,#student-id summary{cursor:pointer;color:var(--accent);font-weight:650}
+#student-id summary{cursor:pointer;color:var(--accent);font-weight:650}
+.profile-option summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;cursor:pointer}
+.profile-option summary::-webkit-details-marker{display:none}
+.profile-option summary h2{margin:0}
+.profile-option[open] summary .icon{transform:rotate(180deg)}
 #student-id .registration-id strong{font:700 1.05rem var(--heading);letter-spacing:.05em}
 #student-id details strong{display:block;margin-top:.5rem;user-select:all}
 #deleteSelf strong{overflow-wrap:anywhere}

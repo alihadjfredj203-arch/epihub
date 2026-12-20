@@ -47,7 +47,7 @@
     {% endif %}
 </section>
 <details class="account-card profile-option">
-    <summary>{{ tr('Change password') }}</summary>
+    <summary><h2>{{ tr('Change password') }}</h2>{{ icon('chevron') }}</summary>
     <form class="account-form" method="post" action="{{ url_for('users.change_password') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>{{ tr('Current password') }}
