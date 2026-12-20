@@ -1,17 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ language() }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="EPIHUB brings schedules, academic resources, wallet tracking, and student exchange together.">
-    <title>{% block title %}Your campus. One hub.{% endblock %} | EPIHUB</title>
+    <title>{% block title %}{{ tr('Your campus. One hub.') }}{% endblock %} | EPIHUB</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('assets', filename='branding/epihub-icon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('css', filename='style.css') }}">
     {% block styles %}{% endblock %}
-    <script src="{{ url_for('js', filename='ui.js') }}" defer></script>
+    {% if language() == 'fr' %}<script id="translations" type="application/json">{{ french | tojson }}</script>{% endif %}
+    <script src="{{ url_for('js', filename='ui.js', v='2') }}" defer></script>
 </head>
 <body>
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#main-content">{{ tr('Skip to content') }}</a>
     {% block body %}{% endblock %}
 </body>
 </html>

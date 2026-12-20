@@ -6,7 +6,7 @@ import threading
 from flask import Flask, send_from_directory
 from werkzeug.serving import WSGIRequestHandler, make_server
 
-from . import ROOT, create_app, payments, security
+from . import ROOT, create_app, i18n, payments, security
 from .db import close_db
 
 
@@ -22,6 +22,7 @@ def phone_app(database, address):
     app.config.update(DATABASE=database, TRUSTED_HOSTS=[address], SECURE_COOKIES=False,
                       MAX_CONTENT_LENGTH=4096)
     app.teardown_appcontext(close_db)
+    i18n.install(app)
     app.before_request(security.load_session)
     app.before_request(security.protect_post)
     app.after_request(security.apply_session_cookie)

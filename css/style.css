@@ -75,6 +75,16 @@ th{color:var(--muted);font-weight:650;background:var(--soft)}
 td{overflow-wrap:anywhere}
 .pill{display:inline-flex;width:max-content;border-radius:100px;padding:.3rem .7rem;background:var(--tint);color:var(--accent);font-size:.76rem;font-weight:700}
 
+.language-menu{position:relative;flex:none}
+.language-menu summary{display:flex;align-items:center;justify-content:center;gap:.36rem;cursor:pointer;list-style:none;font-weight:700;font-size:.8rem;min-width:64px;height:44px;border:1px solid var(--line);border-radius:var(--small-radius);color:var(--ink);background:var(--surface)}
+.language-menu summary::-webkit-details-marker{display:none}
+.language-menu[open] summary,.language-menu summary:hover{color:var(--accent);border-color:var(--accent)}
+.language-menu>div{position:absolute;top:calc(100% + .45rem);right:0;z-index:12;min-width:145px;padding:.35rem;border-radius:var(--small-radius);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.language-menu a{display:flex;justify-content:space-between;align-items:center;min-height:42px;padding:.45rem .65rem;font-size:.88rem;font-weight:600;color:var(--ink);border-radius:7px;text-decoration:none}
+.language-menu a:hover{background:var(--soft)}
+.language-menu [aria-current]{background:var(--tint);color:var(--accent)}
+.language-menu [aria-current]::after{content:"✓"}
+.payment-heading{display:flex;justify-content:space-between;align-items:center;gap:.4rem}
 /* Public pages */
 .public-width{width:min(1216px,calc(100% - 72px));margin-inline:auto}
 .public-header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -440,3 +450,25 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .password-row{display:flex;gap:.5rem}
 .password-row input{min-width:0;flex:1}
 .password-row button{min-width:5rem}
+@media(max-width:880px){
+    .public-nav{display:none}
+    .app-search kbd{display:none}
+}
+@media(max-width:580px){
+    .public-bar .actions{gap:.3rem;flex-wrap:nowrap}
+    .public-login,.app-search span,.language-menu svg{display:none}
+    .mobile-login{display:inline-flex}
+    .app-search{width:44px;padding:0;justify-content:center}
+    .language-menu summary{min-width:42px}
+    .public-bar .button{font-size:.8rem;padding-inline:.5rem}
+    .public-bar .brand img{width:100px}
+    .public-bar{gap:.3rem}
+}
+@media(max-width:380px){
+    .public-width.public-bar{width:calc(100% - 12px)}
+    .public-bar .brand{padding:.15rem}
+    .public-bar .brand img{width:82px}
+    .public-bar .button{font-size:.75rem;padding-inline:.32rem}
+    .mobile-brand{font-size:.8rem}
+    .app-topbar .icon-button,.app-search,.language-menu summary{min-width:38px;width:38px}
+}

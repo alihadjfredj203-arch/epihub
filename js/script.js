@@ -1,11 +1,11 @@
 const dashboard = document.querySelector("[data-dashboard]");
 const element = id => document.getElementById(id);
 const storageKey = `epihub.dashboard.${dashboard.dataset.account}`;
-const money = new Intl.NumberFormat("en-TN", {style: "currency", currency: "TND"});
-const fullDate = new Intl.DateTimeFormat("en", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
-const shortDate = new Intl.DateTimeFormat("en", {month: "short", day: "numeric"});
-const weekday = new Intl.DateTimeFormat("en", {weekday: "short"});
-const monthTitle = new Intl.DateTimeFormat("en", {month: "long", year: "numeric"});
+const money = new Intl.NumberFormat(root.lang === "fr" ? "fr-TN" : "en-TN", {style: "currency", currency: "TND"});
+const fullDate = new Intl.DateTimeFormat(root.lang, {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+const shortDate = new Intl.DateTimeFormat(root.lang, {month: "short", day: "numeric"});
+const weekday = new Intl.DateTimeFormat(root.lang, {weekday: "short"});
+const monthTitle = new Intl.DateTimeFormat(root.lang, {month: "long", year: "numeric"});
 
 function readJSON(key, fallback) {
     try {
@@ -57,7 +57,7 @@ const fromDate = element("historyFrom");
 const toDate = element("historyTo");
 const pageBar = element("historyPages");
 const historyStatus = element("historyStatus");
-const historyDate = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric"});
+const historyDate = new Intl.DateTimeFormat(root.lang === "fr" ? "fr-FR" : "en-GB", {day: "numeric", month: "short", year: "numeric"});
 let historyRequest;
 let requestId = crypto.randomUUID();
 
@@ -65,7 +65,7 @@ const amountToggle = element("amountToggle");
 const amountPanel = element("amountPanel");
 const amountLow = element("amountLow");
 const amountHigh = element("amountHigh");
-const amountFormat = new Intl.NumberFormat("en", {maximumFractionDigits: 3});
+const amountFormat = new Intl.NumberFormat(root.lang, {maximumFractionDigits: 3});
 const entrySlider = element("transactionSlider");
 let amountFilter = null;
 let amountMaximum = 0;
@@ -102,7 +102,7 @@ function bindAmountPicker(slider, output) {
         slider.setAttribute("aria-valuetext", label);
         const remaining = 1 - slider.valueAsNumber / slider.max;
         slider.parentElement.style.setProperty("--end", `calc(12px + (100% - 24px) * ${remaining})`);
-        slider.setCustomValidity(slider.valueAsNumber === 0 ? "Choose an amount above 0 TND." : "");
+        slider.setCustomValidity(slider.valueAsNumber === 0 ? tr("Choose an amount above 0 TND.") : "");
     }
     slider.addEventListener("input", render);
     slider.form.addEventListener("reset", () => queueMicrotask(render));
@@ -125,7 +125,7 @@ function showAmountPanel(open) {
 
 function setAmountFilter(filter) {
     amountFilter = filter;
-    amountToggle.textContent = filter ? element("amountRange").value : "All amounts";
+    amountToggle.textContent = filter ? element("amountRange").value : tr("All amounts");
     showAmountPanel(false);
     amountToggle.focus();
     loadHistory();
@@ -151,7 +151,7 @@ amountToggle.parentElement.addEventListener("keydown", event => {
 function updateSummary(summary) {
     const balance = money.format(summary.balance / 1000);
     element("balance").textContent = balance;
-    element("walletPreview").textContent = `${balance} tracked balance`;
+    element("walletPreview").textContent = tr("{balance} tracked balance", {balance});
     element("expenses").textContent = money.format(summary.expenses / 1000);
     element("recharges").textContent = money.format(summary.recharges / 1000);
     element("transactionCount").textContent = summary.count;
@@ -168,8 +168,8 @@ function displayHistory(result) {
     const rows = transactions.map(record => {
         const row = document.createElement("tr");
         row.insertCell().textContent = record.description;
-        row.insertCell().textContent = record.recorded_on ? historyDate.format(asDate(record.recorded_on)) : "Undated";
-        row.insertCell().textContent = record.amount_millimes < 0 ? "Expense" : "Recharge";
+        row.insertCell().textContent = record.recorded_on ? historyDate.format(asDate(record.recorded_on)) : tr("Undated");
+        row.insertCell().textContent = record.amount_millimes < 0 ? tr("Expense") : tr("Recharge");
         row.insertCell().textContent = money.format(record.amount_millimes / 1000);
         return row;
     });
@@ -177,12 +177,13 @@ function displayHistory(result) {
     pageBar.replaceChildren();
     pageBar.hidden = !total;
     if (!total) {
-        historyStatus.textContent = amountFilter ? "No transactions match these filters."
-            : period.value === "all" ? "No transactions recorded yet." : "No transactions match these dates.";
+        historyStatus.textContent = amountFilter ? tr("No transactions match these filters.")
+            : period.value === "all" ? tr("No transactions recorded yet.") : tr("No transactions match these dates.");
         return;
     }
     const first = (page - 1) * size + 1;
-    historyStatus.textContent = `Showing ${first}–${first + rows.length - 1} of ${total} ${total === 1 ? "transaction" : "transactions"}`;
+    historyStatus.textContent = tr("Showing {first}–{last} of {total}", {first, last:first + rows.length - 1, total})
+        + (total === 1 ? " transaction" : " transactions");
     function addPage(label, target, disabled = false) {
         const button = create("button", String(label), "button-outline");
         button.type = "button";
@@ -194,12 +195,12 @@ function displayHistory(result) {
         button.addEventListener("click", () => loadHistory(target));
         pageBar.append(button);
     }
-    addPage("Previous", page - 1, page === 1);
+    addPage(tr("Previous"), page - 1, page === 1);
     const start = Math.max(1, Math.min(page - 4, pages - 9));
     for (let number = start; number <= Math.min(pages, start + 9); number++) {
         addPage(number, number);
     }
-    addPage("Next", page + 1, page === pages);
+    addPage(tr("Next"), page + 1, page === pages);
 }
 
 async function loadHistory(page = 1) {
@@ -224,17 +225,17 @@ async function loadHistory(page = 1) {
     const restoreFocus = pageBar.contains(document.activeElement);
     pageBar.hidden = true;
     element("transactionList").replaceChildren();
-    historyStatus.textContent = "Loading transactions…";
+    historyStatus.textContent = tr("Loading transactions…");
     try {
         const response = await fetch(url, {signal: historyRequest.signal});
-        if (response.redirected) throw new Error("Please sign in again to view your wallet.");
-        if (!response.ok) throw new Error("Could not load transactions. Reset filters to retry.");
+        if (response.redirected) throw new Error(tr("Please sign in again to view your wallet."));
+        if (!response.ok) throw new Error(tr("Could not load transactions. Reset filters to retry."));
         const result = await response.json();
         updateSummary(result.summary);
         amountMaximum = result.max_millimes;
         amountToggle.disabled = !amountMaximum;
         if (invalid) {
-            historyStatus.textContent = incomplete ? "Choose both dates." : "From must be on or before To.";
+            historyStatus.textContent = incomplete ? tr("Choose both dates.") : tr("From must be on or before To.");
             return;
         }
         displayHistory(result);
@@ -267,10 +268,10 @@ element("confirmClear").addEventListener("click", async () => {
     clearDialog.close();
     clearButton.disabled = true;
     clearFeedback.hidden = false;
-    clearFeedback.textContent = "Deleting transactions…";
+    clearFeedback.textContent = tr("Deleting transactions…");
     try {
         await walletPost(element("confirmClear").dataset.url, {confirm: "delete", count: clearDialog.dataset.count});
-        clearFeedback.textContent = "Transaction history deleted. Your balance is unchanged.";
+        clearFeedback.textContent = tr("Transaction history deleted. Your balance is unchanged.");
         element("walletFeedback").hidden = true;
         resetHistoryFilters();
         period.focus({preventScroll: true});
@@ -286,10 +287,10 @@ async function walletPost(url, fields) {
     body.set("csrf_token", walletForm.elements.csrf_token.value);
     for (const [key, value] of Object.entries(fields)) body.set(key, value);
     const response = await fetch(url, {method: "POST", body});
-    if (response.status === 403 || response.redirected) throw new Error("Please sign in again.");
+    if (response.status === 403 || response.redirected) throw new Error(tr("Please sign in again."));
     if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw new Error(details.error || "Could not update your wallet. Refresh and try again.");
+        throw new Error(tr(details.error) || tr("Could not update your wallet. Refresh and try again."));
     }
     return response;
 }
@@ -315,15 +316,15 @@ function showCardSetup(edit = false) {
     element("editDemo").hidden = !demoCard.cards.length;
     demoForm.reset();
     element("demoNote").hidden = false;
-    element("demoTitle").textContent = edit ? "Edit card" : "Add a card";
+    element("demoTitle").textContent = edit ? tr("Edit card") : tr("Add a card");
     element("demoCard").hidden = element("demoChoice").hidden = true;
     demoSetup.disabled = demoSetup.hidden = false;
     const year = Number(demoCard.today.slice(0, 4));
     const years = element("demoYear");
-    years.replaceChildren(new Option("YYYY", ""));
+    years.replaceChildren(new Option(tr("YYYY"), ""));
     for (let i = year; i <= year + 10; i++) years.add(new Option(String(i)));
     submitDemo.hidden = false;
-    submitDemo.textContent = "Save card";
+    submitDemo.textContent = tr("Save card");
     demoStatus.textContent = "";
     if (edit) {
         element("demoDigits").value = editingCard.demo_number.slice(5);
@@ -347,13 +348,13 @@ element("randomDemo").addEventListener("click", () => {
 });
 
 function cardLabel(card) {
-    return card.alias + " ???? " + card.demo_number.slice(-4);
+    return card.alias + " XXXX " + card.demo_number.slice(-4);
 }
 
 async function loadDemoCard(preferredNumber) {
     const {signal} = demoRequest;
     const response = await fetch(demoForm.action, {signal});
-    if (!response.ok || response.redirected) throw new Error("Could not load your cards. Refresh and try again.");
+    if (!response.ok || response.redirected) throw new Error(tr("Could not load your cards. Refresh and try again."));
     demoCard = await response.json();
     const {cards, today} = demoCard;
     savedCards.replaceChildren(...cards.map(card => new Option(
@@ -370,7 +371,7 @@ function selectCard(card) {
     savedCards.value = card.id;
     demoSetup.hidden = demoSetup.disabled = true;
     element("demoNote").hidden = true;
-    element("demoTitle").textContent = "Top up wallet";
+    element("demoTitle").textContent = tr("Top up wallet");
     element("demoCard").hidden = false;
     element("demoNumber").textContent = "XXXX XXXX " + card.demo_number.slice(-4);
     element("demoHolder").textContent = card.alias;
@@ -392,12 +393,12 @@ element("confirmDeleteCard").addEventListener("click", async event => {
     element("cardActions").hidden = element("cardPicker").hidden = true;
     element("demoChoice").hidden = submitDemo.hidden = true;
     closeDemo.disabled = submitDemo.disabled = true;
-    demoStatus.textContent = "Deleting card?";
+    demoStatus.textContent = tr("Deleting card…");
     try {
         await walletPost(event.currentTarget.dataset.url, {card_id: id, revision, confirm: "delete"});
         element("demoCard").hidden = true;
         await loadDemoCard();
-        demoStatus.textContent = "Card deleted. " + demoStatus.textContent;
+        demoStatus.textContent = tr("Card deleted.") + " " + demoStatus.textContent;
     } catch (error) {
         demoStatus.textContent = error.message;
     } finally {
@@ -415,7 +416,7 @@ async function registerDemoCard() {
     element("demoCode").value = "";
     demoSetup.disabled = submitDemo.disabled = closeDemo.disabled = true;
     element("editDemo").hidden = true;
-    demoStatus.textContent = "Saving card...";
+    demoStatus.textContent = tr("Saving card...");
     try {
         await walletPost(demoForm.dataset.register, fields);
         demoSetup.hidden = submitDemo.hidden = true;
@@ -445,16 +446,16 @@ function showDemoStep(review) {
     element("cardPicker").hidden = review || demoCard.cards.length < 2;
     if (demoCard.card.expiry < demoCard.today.slice(0, 7)) {
         element("demoChoice").hidden = submitDemo.hidden = element("editDemo").hidden = true;
-        demoStatus.textContent = "This card has expired. Edit it or choose another card.";
+        demoStatus.textContent = tr("This card has expired. Edit it or choose another card.");
         return;
     }
     element("demoChoice").hidden = review;
     element("demoReview").hidden = !review;
     element("editDemo").hidden = !review;
     submitDemo.hidden = false;
-    submitDemo.textContent = review ? "Confirm top-up" : "Review top-up";
-    demoStatus.textContent = review ? "Only your Campus Wallet balance will change."
-        : "Choose an amount from 1 to 500 TND.";
+    submitDemo.textContent = review ? tr("Confirm top-up") : tr("Review top-up");
+    demoStatus.textContent = review ? tr("Only your Campus Wallet balance will change.")
+        : tr("Choose an amount from 1 to 500 TND.");
     if (review) {
         element("demoTotal").textContent = element("demoValue").value;
         element("demoBefore").textContent = money.format(demoCard.balance / 1000);
@@ -471,10 +472,10 @@ element("openDemo").addEventListener("click", async () => {
     demoForm.reset();
     demoSetup.hidden = demoSetup.disabled = true;
     element("demoNote").hidden = true;
-    element("demoTitle").textContent = "Top up wallet";
+    element("demoTitle").textContent = tr("Top up wallet");
     for (const id of ["cardActions", "cardPicker", "demoCard", "demoChoice", "demoReview", "editDemo", "submitDemo"]) element(id).hidden = true;
-    closeDemo.textContent = "Cancel";
-    demoStatus.textContent = "Loading your card...";
+    closeDemo.textContent = tr("Cancel");
+    demoStatus.textContent = tr("Loading your card...");
     demoDialog.showModal();
     try {
         await loadDemoCard();
@@ -513,20 +514,20 @@ demoForm.addEventListener("submit", async event => {
     const amount = demoAmount.valueAsNumber;
     submitDemo.disabled = closeDemo.disabled = true;
     element("editDemo").hidden = true;
-    demoStatus.textContent = "Updating wallet…";
+    demoStatus.textContent = tr("Updating wallet…");
     try {
         await walletPost(demoForm.action, {
             card_id: demoCard.card.id, revision: demoCard.card.revision, balance: demoCard.balance, amount, confirm: "yes"
         });
         element("demoReview").hidden = true;
-        demoStatus.textContent = `Added ${amount} TND to your Campus Wallet.`;
+        demoStatus.textContent = tr("Added {amount} TND to your Campus Wallet.", {amount});
         clearFeedback.hidden = true;
     } catch (error) {
         demoStatus.textContent = error.message;
     } finally {
         submitDemo.hidden = true;
         submitDemo.disabled = closeDemo.disabled = false;
-        closeDemo.textContent = "Close";
+        closeDemo.textContent = tr("Close");
         closeDemo.focus();
         loadHistory();
     }
@@ -539,12 +540,12 @@ walletForm.addEventListener("submit", async event => {
     feedback.hidden = false;
     const description = element("description").value.trim();
     if (!description) {
-        feedback.textContent = "Enter a transaction description.";
+        feedback.textContent = tr("Enter a transaction description.");
         return;
     }
     const controls = [...walletForm.querySelectorAll("button, select, input:not([type=hidden])")];
     controls.forEach(control => { control.disabled = true; });
-    feedback.textContent = "Recording…";
+    feedback.textContent = tr("Recording…");
     try {
         await walletPost(walletForm.action, {
             description, amount: entrySlider.value, type: element("type").value, request_id: requestId
@@ -552,7 +553,7 @@ walletForm.addEventListener("submit", async event => {
         requestId = crypto.randomUUID();
         walletForm.reset();
         clearFeedback.hidden = true;
-        feedback.textContent = "Transaction recorded.";
+        feedback.textContent = tr("Transaction recorded.");
         await loadHistory();
     } catch (error) {
         feedback.textContent = error.message;
@@ -578,7 +579,7 @@ async function initializeWallet() {
         }
     } catch {
         element("walletFeedback").hidden = false;
-        element("walletFeedback").textContent = "Earlier wallet records are still on this browser. Reload to retry importing them.";
+        element("walletFeedback").textContent = tr("Earlier wallet records are still on this browser. Reload to retry importing them.");
     }
     await loadHistory();
     element("addTransaction").disabled = false;
@@ -607,8 +608,10 @@ function showUpcoming() {
         row.append(label);
         return row;
     });
-    element("upcoming").replaceChildren(...(entries.length ? entries : [create("li", "No upcoming events.")]));
-    element("schedulePreview").textContent = upcoming.length ? `${upcoming.length} upcoming ${upcoming.length === 1 ? "event" : "events"}` : "No upcoming events";
+    element("upcoming").replaceChildren(...(entries.length ? entries : [create("li", tr("No upcoming events."))]));
+    element("schedulePreview").textContent = upcoming.length
+        ? upcoming.length + " " + tr(upcoming.length === 1 ? "upcoming event" : "upcoming events")
+        : tr("No upcoming events");
 }
 
 function updateCalendar(focusDay = false) {
@@ -642,7 +645,7 @@ function updateCalendar(focusDay = false) {
         const cell = create("div", null, "calendar-day");
         const button = create("button", null, "date-number");
         button.type = "button";
-        button.setAttribute("aria-label", `${fullDate.format(date)}, ${items.length} events`);
+        button.setAttribute("aria-label", `${fullDate.format(date)}, ${items.length} ${tr("events")}`);
         button.setAttribute("aria-pressed", String(key === currentKey));
         if (key === todayKey) button.setAttribute("aria-current", "date");
         button.textContent = date.getDate();
@@ -673,14 +676,14 @@ function updateCalendar(focusDay = false) {
     const entries = eventsOn(currentKey).map(event => {
         const card = create("article", null, "day-event");
         const details = create("div", event.subject);
-        details.append(create("small", [event.time, event.end, event.session || event.type, event.room].filter(Boolean).join(" · ")));
-        const edit = create("button", "Details", "button button-outline");
+        details.append(create("small", [event.time, event.end, event.session || tr(event.type), event.room].filter(Boolean).join(" · ")));
+        const edit = create("button", tr("Details"), "button button-outline");
         edit.type = "button";
         edit.addEventListener("click", () => openEvent(event));
         card.append(details, edit);
         return card;
     });
-    element("dayEvents").replaceChildren(...(entries.length ? entries : [create("p", "No classes or exams scheduled.", "muted")]));
+    element("dayEvents").replaceChildren(...(entries.length ? entries : [create("p", tr("No classes or exams scheduled."), "muted")]));
     showUpcoming();
     if (focusDay) focusTarget?.focus();
 }
@@ -721,7 +724,7 @@ element("scheduleForm").addEventListener("submit", async event => {
     try {
         await persist({action:"personal", events:[item]});
         element("scheduleForm").reset();
-        element("scheduleStatus").textContent = "Event added.";
+        element("scheduleStatus").textContent = tr("Event added.");
     } catch (error) {
         element("scheduleStatus").textContent = error.message;
     } finally {
@@ -777,18 +780,18 @@ for (const preview of document.querySelectorAll("[data-preview]")) {
         if (!tab) return;
         event.preventDefault();
         tab.opener = null;
-        tab.document.body.textContent = "Loading PDF…";
+        tab.document.body.textContent = tr("Loading PDF…");
         const feedback = element("libraryStatus");
         try {
             const response = await fetch(preview.href);
-            if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") throw new Error("PDF unavailable");
+            if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") throw new Error(tr("PDF unavailable"));
             const documentUrl = URL.createObjectURL(await response.blob());
             tab.location.replace(documentUrl);
             window.setTimeout(() => URL.revokeObjectURL(documentUrl), 120_000);
         } catch {
             tab.close();
             feedback.hidden = false;
-            feedback.textContent = "The PDF could not be opened. Try downloading it instead.";
+            feedback.textContent = tr("The PDF could not be opened. Try downloading it instead.");
         }
     });
 }

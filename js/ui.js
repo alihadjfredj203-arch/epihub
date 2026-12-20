@@ -1,4 +1,31 @@
 const root = document.documentElement;
+const translations = JSON.parse(document.getElementById("translations")?.textContent || "{}");
+function tr(message, values) {
+    const text = Object.hasOwn(translations, message) ? translations[message] : message;
+    return values ? text.replace(/\{(\w+)\}/g, (_, key) => values[key]) : text;
+}
+
+const languageMenu = document.querySelector(".language-menu");
+if (languageMenu) {
+    const url = new URL(location.href);
+    if (url.searchParams.has("lang")) {
+        url.searchParams.delete("lang");
+        history.replaceState(history.state, "", url);
+    }
+    languageMenu.addEventListener("click", event => {
+        const link = event.target.closest("a");
+        if (link) link.hash = location.hash;
+    });
+    document.addEventListener("click", event => {
+        if (!languageMenu.contains(event.target)) languageMenu.open = false;
+    });
+    languageMenu.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            languageMenu.open = false;
+            languageMenu.querySelector("summary").focus();
+        }
+    });
+}
 const themePreference = "epihub.theme";
 const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -27,7 +54,7 @@ function updateThemeControls() {
     const dark = (root.dataset.theme || (darkMode.matches ? "dark" : "light")) === "dark";
     for (const button of document.querySelectorAll("[data-theme-toggle]")) {
         button.setAttribute("aria-pressed", String(dark));
-        button.setAttribute("aria-label", dark ? "Use light theme" : "Use dark theme");
+        button.setAttribute("aria-label", dark ? tr("Use light theme") : tr("Use dark theme"));
     }
 }
 for (const button of document.querySelectorAll("[data-theme-toggle]")) {
@@ -113,10 +140,10 @@ if (searchDialog) {
         for (const link of links) {
             const url = new URL(link.getAttribute("href"), location.origin);
             if (link.hasAttribute("data-library-link")) {
-                link.textContent = query ? `Search academic resources for “${query}”` : "Academic library";
+                link.textContent = query ? tr("Search academic resources for “{query}”", {query}) : tr("Academic library");
                 query ? url.searchParams.set("resource_q", query) : url.searchParams.delete("resource_q");
             } else if (link.hasAttribute("data-market-link")) {
-                link.textContent = query ? `Search marketplace for “${query}”` : "Marketplace listings";
+                link.textContent = query ? tr("Search marketplace for “{query}”", {query}) : tr("Marketplace listings");
                 query ? url.searchParams.set("q", query) : url.searchParams.delete("q");
             } else {
                 link.parentElement.hidden = !link.textContent.toLowerCase().includes(query.toLowerCase());
@@ -152,7 +179,7 @@ for (const form of document.querySelectorAll("form[data-confirm]")) {
 for (const form of document.querySelectorAll('form[enctype="multipart/form-data"]')) {
     form.addEventListener("submit", () => {
         const button = form.querySelector('[type="submit"]');
-        button.textContent = "Uploading…";
+        button.textContent = tr("Uploading…");
         button.disabled = true;
     });
     window.addEventListener("pageshow", event => {

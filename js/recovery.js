@@ -39,7 +39,7 @@ if (resend) {
     function countdown() {
         const left = Math.ceil((end - Date.now()) / 1000);
         resend.disabled = left > 0;
-        resend.textContent = left > 0 ? `Resend code (${left}s)` : 'Resend code';
+        resend.textContent = left > 0 ? `${tr("Resend code")} (${left}s)` : tr("Resend code");
         if (left > 0) setTimeout(countdown, 1000);
     }
     countdown();
@@ -51,6 +51,6 @@ document.querySelectorAll('.password-row button').forEach(button => {
     button.addEventListener('click', () => {
         const reveal = field.type === 'password';
         field.type = reveal ? 'text' : 'password';
-        button.textContent = reveal ? 'Hide' : 'Show';
+        button.textContent = reveal ? tr("Hide") : tr("Show");
     });
 });

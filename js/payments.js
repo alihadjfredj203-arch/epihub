@@ -26,7 +26,7 @@
         form.reset();
         form.hidden = false;
         pending.hidden = true;
-        close.textContent = "Cancel";
+        close.textContent = tr("Cancel");
         status.textContent = "";
         dialog.showModal();
     });
@@ -40,12 +40,12 @@
         element("paymentLink").removeAttribute("href");
         element("paymentLink").textContent = "";
         status.textContent = {
-            paid: "Payment confirmed. Your wallet has been updated.",
-            declined: "Payment declined. No funds were deducted.",
-            cancelled: "Payment cancelled. No funds were deducted.",
-            expired: "Payment expired. Check your wallet before trying again."
+            paid: tr("Payment confirmed. Your wallet has been updated."),
+            declined: tr("Payment declined. No funds were deducted."),
+            cancelled: tr("Payment cancelled. No funds were deducted."),
+            expired: tr("Payment expired. Check your wallet before trying again.")
         }[state];
-        close.textContent = "Done";
+        close.textContent = tr("Done");
         close.focus();
         if (state === "paid") clearFeedback.hidden = true;
         loadHistory();
@@ -62,10 +62,10 @@
             const {state} = await response.json();
             if (current !== payment) return;
             if (state !== "pending") return finish(state);
-            status.textContent = "Waiting for confirmation…";
+            status.textContent = tr("Waiting for confirmation…");
         } catch {
             if (current !== payment) return;
-            status.textContent = cancel ? "Could not verify cancellation. Try again." : "Connection interrupted. Retrying…";
+            status.textContent = cancel ? tr("Could not verify cancellation. Try again.") : tr("Connection interrupted. Retrying…");
         }
         if (current !== payment) return;
         const seconds = Math.max(0, Math.ceil((payment.deadline - Date.now()) / 1000));
@@ -81,12 +81,12 @@
         const amount = element("paymentAmount").value;
         const method = event.submitter?.value || "qr";
         if (method === "qr" && typeof qrcode !== "function") {
-            status.textContent = "The QR tool did not load. Refresh the page or choose the 4-digit code.";
+            status.textContent = tr("The QR tool did not load. Refresh the page or choose the 4-digit code.");
             return;
         }
         close.disabled = true;
         form.hidden = true;
-        status.textContent = "Preparing payment…";
+        status.textContent = tr("Preparing payment…");
         try {
             const response = await walletPost(form.action, {amount, method});
             current = await response.json();
@@ -99,13 +99,13 @@
             const link = element("paymentLink");
             link.href = link.textContent = current.link;
             const local = ["127.0.0.1", "localhost"].includes(link.hostname);
-            const phone = link.protocol === "https:" ? "your phone" : "your phone on the same Wi-Fi";
+            const phone = tr(link.protocol === "https:" ? "your phone" : "your phone on the same Wi-Fi");
             element("paymentInstructions").textContent = local
-                ? "Local preview. Open the link on this computer. Phone access requires the Wi-Fi launcher."
-                : method === "qr" ? `Scan with ${phone} to review the payment.`
-                    : `Open this link on ${phone}, then enter the four digits above.`;
+                ? tr("Local preview. Open the link on this computer. Phone access requires the Wi-Fi launcher.")
+                : method === "qr" ? tr("Scan with {phone} to review the payment.", {phone})
+                    : tr("Open this link on {phone}, then enter the four digits above.", {phone});
             pending.hidden = false;
-            close.textContent = "Cancel payment";
+            close.textContent = tr("Cancel payment");
             element("paymentTimer").textContent = "5:00";
             checkPayment(current);
         } catch (error) {

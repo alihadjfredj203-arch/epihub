@@ -1,24 +1,24 @@
 {% extends "account_base.html" %}
-{% block title %}Manage users{% endblock %}
+{% block title %}{{ tr('Manage users') }}{% endblock %}
 {% block content %}
 <section class="account-card account-card-wide">
-    <h1>Manage users</h1>
+    <h1>{{ tr('Manage users') }}</h1>
     <div class="account-table">
         <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead>
+            <thead><tr><th>{{ tr('Name') }}</th><th>{{ tr('Email') }}</th><th>{{ tr('Role') }}</th><th>{{ tr('Status') }}</th></tr></thead>
             <tbody>
                 {% for user in users %}
                     <tr>
                         <td><a href="{{ url_for('users.detail', user_id=user.id) }}">{{ user.first_name }} {{ user.last_name }}</a></td>
                         <td>{{ user.email }}</td>
-                        <td>{{ user.role }}</td>
-                        <td>{{ user.status }}</td>
+                        <td>{{ tr(user.role) }}</td>
+                        <td>{{ tr(user.status) }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-    {% if more %}<p><a href="{{ url_for('users.index', after=users[-1].id) }}">Next page</a></p>{% endif %}
-    {% if request.args.get('after') %}<p><a href="{{ url_for('users.index') }}">First page</a></p>{% endif %}
+    {% if more %}<p><a href="{{ url_for('users.index', after=users[-1].id) }}">{{ tr('Next page') }}</a></p>{% endif %}
+    {% if request.args.get('after') %}<p><a href="{{ url_for('users.index') }}">{{ tr('First page') }}</a></p>{% endif %}
 </section>
 {% endblock %}

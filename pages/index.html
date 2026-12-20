@@ -5,22 +5,22 @@
     <div class="public-width hero-grid">
         <div class="hero-copy">
             <p class="eyebrow">{{ icon('location') }} EPI Educational Group · Sousse</p>
-            <h1>Your campus.<br><em>One hub.</em></h1>
-            <p class="lede">Plan your classes, organize academic resources, track spending, and exchange items with fellow EPI students.</p>
+            <h1>{{ tr('Your campus.') }}<br><em>{{ tr('One hub.') }}</em></h1>
+            <p class="lede">{{ tr('Plan your classes, organize academic resources, track spending, and exchange items with fellow EPI students.') }}</p>
             <div class="actions">
-                {% if g.user %}<a class="button" href="{{ url_for('dashboard') }}">Open dashboard {{ icon('arrow') }}</a>
-                {% else %}<a class="button" href="{{ url_for('auth.register') }}">Create an account {{ icon('arrow') }}</a>
-                <a class="button button-outline" href="{{ url_for('auth.login') }}">Log in</a>{% endif %}
+                {% if g.user %}<a class="button" href="{{ url_for('dashboard') }}">{{ tr('Open dashboard') }} {{ icon('arrow') }}</a>
+                {% else %}<a class="button" href="{{ url_for('auth.register') }}">{{ tr('Create an account') }} {{ icon('arrow') }}</a>
+                <a class="button button-outline" href="{{ url_for('auth.login') }}">{{ tr('Log in') }}</a>{% endif %}
             </div>
         </div>
         <figure class="campus-figure">
-            <img src="{{ url_for('assets', filename='branding/epi-campus.jpg') }}" alt="Main façade of EPI’s engineering school in Sousse" fetchpriority="high">
-            <figcaption><strong>EPI Polytechnique</strong><span>Photo by <a href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> · resized and cropped for display</span></figcaption>
+            <img src="{{ url_for('assets', filename='branding/epi-campus.jpg') }}" alt="{{ tr('Main façade of EPI’s engineering school in Sousse') }}" fetchpriority="high">
+            <figcaption><strong>EPI Polytechnique</strong><span>{{ tr('Photo by') }} <a href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> {{ tr('· resized and cropped for display') }}</span></figcaption>
         </figure>
     </div>
 </section>
 <section class="public-width public-section" id="services">
-    <div class="section-head"><div><p class="eyebrow">Student services</p><h2>Everything you need for campus life</h2></div></div>
+    <div class="section-head"><div><p class="eyebrow">{{ tr('Student services') }}</p><h2>{{ tr('Everything you need for campus life') }}</h2></div></div>
     <div class="service-grid">
         {% set services = [
             ('calendar', 'Schedule', 'Keep classes, exams, times, and rooms in your personal calendar.', 'schedule'),
@@ -31,19 +31,19 @@
         {% for symbol, label, description, section in services %}
             <a class="service-card" href="{{ (url_for('marketplace') if section == 'marketplace' else url_for('dashboard', _anchor=section)) if g.user else url_for('auth.login') }}">
                 <span class="tile-icon">{{ icon(symbol) }}</span>
-                <h3>{{ label }}</h3><p>{{ description }}</p><span class="service-arrow">{{ icon('arrow') }}</span>
+                <h3>{{ tr(label) }}</h3><p>{{ tr(description) }}</p><span class="service-arrow">{{ icon('arrow') }}</span>
             </a>
         {% endfor %}
     </div>
 </section>
 <section class="public-width public-section public-info">
-    <article class="panel" id="about"><p class="eyebrow">About</p><h2>Built for EPI students</h2><p>EPIHUB is a digital workspace for everyday campus life at EPI Educational Group in Sousse, Tunisia.</p><a class="text-link" href="https://www.episup.com/fr/photos/batiment-epi-polytechnique">Explore the EPI campus {{ icon('arrow') }}</a></article>
+    <article class="panel" id="about"><p class="eyebrow">{{ tr('About') }}</p><h2>{{ tr('Built for EPI students') }}</h2><p>{{ tr('EPIHUB is a digital workspace for everyday campus life at EPI Educational Group in Sousse, Tunisia.') }}</p><a class="text-link" href="https://www.episup.com/fr/photos/batiment-epi-polytechnique">{{ tr('Explore the EPI campus') }} {{ icon('arrow') }}</a></article>
     <article class="panel" id="contact">
         <p class="eyebrow">Contact</p>
-        <h2>Reach EPI Sup</h2>
-        <p>Route de Ceinture, Sahloul<br>Sousse 4021, Tunisia</p>
-        <p>EPIHUB support<br><a class="text-link" href="mailto:epihub.support@gmail.com">epihub.support@gmail.com</a></p>
-        <a class="text-link" href="https://www.episup.com/fr/contact">Official student contact details {{ icon('arrow') }}</a>
+        <h2>{{ tr('Reach EPI Sup') }}</h2>
+        <p>Route de Ceinture, Sahloul<br>{{ tr('Sousse 4021, Tunisia') }}</p>
+        <p>{{ tr('EPIHUB support') }}<br><a class="text-link" href="mailto:epihub.support@gmail.com">epihub.support@gmail.com</a></p>
+        <a class="text-link" href="https://www.episup.com/fr/contact">{{ tr('Official student contact details') }} {{ icon('arrow') }}</a>
     </article>
 </section>
 {% endblock %}

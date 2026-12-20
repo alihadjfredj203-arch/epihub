@@ -54,6 +54,22 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
 
+    def test_language_preference_and_form_values(self):
+        guest = self.app.test_client()
+        self.assertIn(b'<html lang="en">', guest.get("/").data)
+        self.assertIn("Votre campus.".encode(), guest.get("/?lang=fr").data)
+        self.assertIn("Mot de passe oublié".encode(), guest.get("/login").data)
+        self.assertIn("Prénom".encode(), guest.get("/register?lang=invalid").data)
+        self.assertIn(b"Log in", guest.get("/login?lang=en").data)
+        client = self.student("alice")
+        page = client.get(DASHBOARD + "?lang=fr").get_data(as_text=True)
+        self.assertIn('<html lang="fr">', page)
+        self.assertIn('Payer avec mon portefeuille', page)
+        self.assertIn('<option value="Class">Cours</option>', page)
+        self.assertIn('<option value="expense">Dépense</option>', page)
+        self.assertIn('<option value="Books">Livres</option>', client.get(MARKET + "?tab=publish").get_data(as_text=True))
+        self.assertIn(b'My profile', client.get('/profile?lang=en').data)
+
     def test_exam_period_deletes_only_selected_exam_dates(self):
         client = self.student("range")
         url = "/schedule/events"

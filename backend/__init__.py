@@ -9,7 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, exchange, notifications, resources, security, users, wallet
 from .bootstrap import init_super_admin
 from .db import close_db, db, init_db
-from . import payments, schedule
+from . import i18n, payments, schedule
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,6 +34,7 @@ def create_app(config=None):
     Path(app.config["DATABASE"]).resolve().parent.mkdir(parents=True, exist_ok=True)
 
     app.teardown_appcontext(close_db)
+    i18n.install(app)
     with app.app_context():
         init_db()
         if find_spec(".social", __package__) is not None:

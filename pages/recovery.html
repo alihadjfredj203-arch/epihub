@@ -1,51 +1,51 @@
 {% extends "account_base.html" %}
 {% set heading = {1: 'Forgot password?', 2: 'Check your email', 3: 'Choose a new password'}[step] %}
-{% block title %}{{ heading }}{% endblock %}
+{% block title %}{{ tr(heading) }}{% endblock %}
 {% block content %}
 <section class="account-card recovery">
-    <p class="eyebrow">Password recovery &middot; Step {{ step }} of 3</p>
-    <h1>{{ heading }}</h1>
-    {% if error %}<p class="account-error" role="alert">{{ error }}</p>{% endif %}
+    <p class="eyebrow">{{ tr('Password recovery · Step') }} {{ step }} {{ tr('of 3') }}</p>
+    <h1>{{ tr(heading) }}</h1>
+    {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
     {% if step == 1 %}
-    <p>Enter your EPIHUB account email to request a verification code.</p>
+    <p>{{ tr('Enter your EPIHUB account email to request a verification code.') }}</p>
     {% elif step == 2 %}
-    <p>If the address matches an active account, a six-digit code will arrive by email. It expires in 10 minutes.</p>
+    <p>{{ tr('If the address matches an active account, a six-digit code will arrive by email. It expires in 10 minutes.') }}</p>
     {% else %}
-    <p>Use 15 to 128 characters. Resetting your password signs you out on all devices.</p>
+    <p>{{ tr('Use 15 to 128 characters. Resetting your password signs you out on all devices.') }}</p>
     {% endif %}
     <form class="account-form" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if step == 1 %}
-        <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required autofocus></label>
-        <button>Send verification code</button>
+        <label>{{ tr('Email') }}<input name="email" type="email" autocomplete="email" maxlength="254" required autofocus></label>
+        <button>{{ tr('Send verification code') }}</button>
         {% elif step == 2 %}
-        <div class="code-boxes" role="group" aria-label="Verification code">
+        <div class="code-boxes" role="group" aria-label="{{ tr('Verification code') }}">
             {% for n in range(1, 7) %}
             <input type="text" name="digit" inputmode="numeric" pattern="[0-9]" maxlength="{{ 6 if n == 1 else 1 }}"
-                   autocomplete="{{ 'one-time-code' if n == 1 else 'off' }}" aria-label="Digit {{ n }} of 6"
+                   autocomplete="{{ 'one-time-code' if n == 1 else 'off' }}" aria-label="{{ tr('Digit') }} {{ n }} {{ tr('of 6') }}"
                    {% if n == 1 %}autofocus{% endif %} required>
             {% endfor %}
         </div>
-        <p>Didn't receive your code? Check your Spam or Junk folder before requesting another one.</p>
+        <p>{{ tr("Didn't receive your code? Check your Spam or Junk folder before requesting another one.") }}</p>
         <div class="actions">
-            <button>Verify code</button>
-            <button name="action" value="resend" class="button-outline" data-wait="{{ wait }}" formnovalidate>Resend code</button>
+            <button>{{ tr('Verify code') }}</button>
+            <button name="action" value="resend" class="button-outline" data-wait="{{ wait }}" formnovalidate>{{ tr('Resend code') }}</button>
         </div>
         {% else %}
         {% for name, label in [('password','New password'), ('confirmation','Confirm new password')] %}
         <div>
-            <label for="{{ name }}">{{ label }}</label>
+            <label for="{{ name }}">{{ tr(label) }}</label>
             <div class="password-row">
                 <input type="password" name="{{ name }}" id="{{ name }}" autocomplete="new-password" minlength="15" maxlength="128" required>
-                <button type="button" class="button-outline" aria-controls="{{ name }}" hidden>Show</button>
+                <button type="button" class="button-outline" aria-controls="{{ name }}" hidden>{{ tr('Show') }}</button>
             </div>
         </div>
         {% endfor %}
-        <button>Reset password</button>
+        <button>{{ tr('Reset password') }}</button>
         {% endif %}
     </form>
-    {% if step == 2 %}<p><a class="text-link" href="{{ url_for('auth.forgot') }}">Use another email</a></p>{% endif %}
-    <a class="text-link" href="{{ url_for('auth.login') }}">Back to login</a>
+    {% if step == 2 %}<p><a class="text-link" href="{{ url_for('auth.forgot') }}">{{ tr('Use another email') }}</a></p>{% endif %}
+    <a class="text-link" href="{{ url_for('auth.login') }}">{{ tr('Back to login') }}</a>
 </section>
 <script defer src="{{ url_for('js', filename='recovery.js') }}"></script>
 {% endblock %}

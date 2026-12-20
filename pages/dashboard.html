@@ -3,7 +3,7 @@
 {% macro amount_picker(slider_id, output_id) %}
 <div class="transaction-picker">
     <div class="transaction-heading">
-        <label for="{{ slider_id }}">Amount (TND)</label>
+        <label for="{{ slider_id }}">{{ tr('Amount (TND)') }}</label>
         <output id="{{ output_id }}" for="{{ slider_id }}">0 TND</output>
     </div>
     <div class="amount-slider">
@@ -11,48 +11,48 @@
     </div>
 </div>
 {% endmacro %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}{{ tr('Dashboard') }}{% endblock %}
 {% block content %}
 <div class="dashboard" data-dashboard data-account="{{ g.user.id }}">
     <section class="dashboard-hero">
         <div class="dashboard-hero-content">
-            <p class="eyebrow">EPI Educational Group · Student dashboard</p>
-            <h1>Welcome back, {{ g.user.first_name }} {{ g.user.last_name }}!</h1>
-            <p>Your campus. One hub.</p>
-            <a class="button button-light" href="#schedule">View my schedule {{ icon('arrow') }}</a>
+            <p class="eyebrow">{{ tr('EPI Educational Group · Student dashboard') }}</p>
+            <h1>{{ tr('Welcome back,') }} {{ g.user.first_name }} {{ g.user.last_name }}!</h1>
+            <p>{{ tr('Your campus. One hub.') }}</p>
+            <a class="button button-light" href="#schedule">{{ tr('View my schedule') }} {{ icon('arrow') }}</a>
         </div>
         <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:Fa%C3%A7ade_principale_EPI_02.jpg">Habib M’henni · CC BY-SA 3.0</a>
     </section>
     <div class="service-grid dashboard-services">
-        <a class="service-card" href="#wallet"><span class="tile-icon">{{ icon('wallet') }}</span><h2>Campus wallet</h2><p id="walletPreview">View your balance and activity</p></a>
-        <a class="service-card" href="#schedule"><span class="tile-icon">{{ icon('calendar') }}</span><h2>Schedule</h2><p id="schedulePreview">Plan your week</p></a>
-        <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>Academic library</h2><p>{{ resources | length }} saved {{ 'resource' if resources | length == 1 else 'resources' }}</p></a>
-        <a class="service-card" href="{{ url_for('marketplace') }}"><span class="tile-icon">{{ icon('exchange') }}</span><h2>Marketplace</h2><p>{{ exchange_count }} pending {{ 'proposal' if exchange_count == 1 else 'proposals' }} received</p></a>
+        <a class="service-card" href="#wallet"><span class="tile-icon">{{ icon('wallet') }}</span><h2>{{ tr('Campus wallet') }}</h2><p id="walletPreview">{{ tr('View your balance and activity') }}</p></a>
+        <a class="service-card" href="#schedule"><span class="tile-icon">{{ icon('calendar') }}</span><h2>{{ tr('Schedule') }}</h2><p id="schedulePreview">{{ tr('Plan your week') }}</p></a>
+        <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>{{ tr('Academic library') }}</h2><p>{{ resources | length }} {{ tr('saved resource' if resources | length == 1 else 'saved resources') }}</p></a>
+        <a class="service-card" href="{{ url_for('marketplace') }}"><span class="tile-icon">{{ icon('exchange') }}</span><h2>{{ tr('Marketplace') }}</h2><p>{{ exchange_count }} {{ tr('pending proposal received' if exchange_count == 1 else 'pending proposals received') }}</p></a>
     </div>
     <div class="dashboard-grid">
         <section class="panel">
-            <div class="section-head"><h2>Upcoming classes and exams</h2><a href="#schedule" class="text-link">Schedule {{ icon('arrow') }}</a></div>
-            <ul class="activity-list" id="upcoming"><li>No upcoming events.</li></ul>
+            <div class="section-head"><h2>{{ tr('Upcoming classes and exams') }}</h2><a href="#schedule" class="text-link">{{ tr('Schedule') }} {{ icon('arrow') }}</a></div>
+            <ul class="activity-list" id="upcoming"><li>{{ tr('No upcoming events.') }}</li></ul>
         </section>
         <section class="panel">
-            <div class="section-head"><h2>Recent notifications</h2><a href="{{ url_for('notifications.index') }}" class="text-link">View all {{ icon('arrow') }}</a></div>
+            <div class="section-head"><h2>{{ tr('Recent notifications') }}</h2><a href="{{ url_for('notifications.index') }}" class="text-link">{{ tr('View all') }} {{ icon('arrow') }}</a></div>
             <ul class="activity-list">
                 {% for item in recent %}
-                <li>{% if not item.read_at %}<span class="status-dot" aria-label="Unread"></span>{% endif %}<span>{{ item.message }}<small>{{ item.category | title }} · {{ item.created_at }} UTC</small></span></li>
-                {% else %}<li>No notifications yet.</li>{% endfor %}
+                <li>{% if not item.read_at %}<span class="status-dot" aria-label="{{ tr('Unread') }}"></span>{% endif %}<span>{{ item.message }}<small>{{ tr(item.category | title) }} · {{ item.created_at }} UTC</small></span></li>
+                {% else %}<li>{{ tr('No notifications yet.') }}</li>{% endfor %}
             </ul>
         </section>
     </div>
 
     <section class="workspace-section" id="schedule">
-        <div class="section-head"><div><p class="eyebrow">Personal schedule</p><h2>Weekly schedule and calendar</h2></div>
+        <div class="section-head"><div><p class="eyebrow">{{ tr('Personal schedule') }}</p><h2>{{ tr('Weekly schedule and calendar') }}</h2></div>
             <div class="actions">
-            <button type="button" id="openTimetable">{{ icon('calendar') }} Import timetable</button>
-            <button type="button" class="button-outline" id="deleteTimetable" aria-haspopup="dialog" hidden>Delete timetable</button>
-            <div class="segmented" aria-label="Calendar view">
-                <button type="button" data-view="day" aria-pressed="false">Day</button>
-                <button type="button" data-view="week" aria-pressed="true">Week</button>
-                <button type="button" data-view="month" aria-pressed="false">Month</button>
+            <button type="button" id="openTimetable">{{ icon('calendar') }} {{ tr('Import timetable') }}</button>
+            <button type="button" class="button-outline" id="deleteTimetable" aria-haspopup="dialog" hidden>{{ tr('Delete timetable') }}</button>
+            <div class="segmented" aria-label="{{ tr('Calendar view') }}">
+                <button type="button" data-view="day" aria-pressed="false">{{ tr('Day') }}</button>
+                <button type="button" data-view="week" aria-pressed="true">{{ tr('Week') }}</button>
+                <button type="button" data-view="month" aria-pressed="false">{{ tr('Month') }}</button>
             </div>
             </div>
         </div>
@@ -61,111 +61,111 @@
         <div class="panel">
             <div class="calendar-toolbar">
                 <div class="actions">
-                    <button type="button" class="button button-outline" id="prevMonth" aria-label="Previous period">‹</button>
-                    <button type="button" class="button button-outline" id="today">Today</button>
-                    <button type="button" class="button button-outline" id="nextMonth" aria-label="Next period">›</button>
+                    <button type="button" class="button button-outline" id="prevMonth" aria-label="{{ tr('Previous period') }}">‹</button>
+                    <button type="button" class="button button-outline" id="today">{{ tr('Today') }}</button>
+                    <button type="button" class="button button-outline" id="nextMonth" aria-label="{{ tr('Next period') }}">›</button>
                 </div>
                 <h3 id="monthYear" aria-live="polite"></h3>
             </div>
-            <div id="calendarDays" class="calendar-days" aria-label="Calendar dates"></div>
+            <div id="calendarDays" class="calendar-days" aria-label="{{ tr('Calendar dates') }}"></div>
             <div class="schedule-details">
-                <div><h3 id="selectedDate">Selected day</h3><div id="dayEvents" class="day-events"></div></div>
+                <div><h3 id="selectedDate">{{ tr('Selected day') }}</h3><div id="dayEvents" class="day-events"></div></div>
                 <form id="scheduleForm" class="module-form">
-                    <h3>Add a class or exam</h3>
+                    <h3>{{ tr('Add a class or exam') }}</h3>
                     <div class="field-grid">
-                        <label>Subject<input id="subject" maxlength="100" required></label>
-                        <label>Type<select id="eventType"><option>Class</option><option>Exam</option></select></label>
-                        <label>Time<input type="time" id="eventTime" required></label>
-                        <label>Room<input id="room" maxlength="80"></label>
+                        <label>{{ tr('Subject') }}<input id="subject" maxlength="100" required></label>
+                        <label>Type<select id="eventType"><option value="Class">{{ tr('Class') }}</option><option value="Exam">{{ tr('Exam') }}</option></select></label>
+                        <label>{{ tr('Time') }}<input type="time" id="eventTime" required></label>
+                        <label>{{ tr('Room') }}<input id="room" maxlength="80"></label>
                     </div>
-                    <small>Adding an exam removes all your classes on that date.</small>
+                    <small>{{ tr('Adding an exam removes all your classes on that date.') }}</small>
                     <p id="scheduleStatus" role="status"></p>
-                    <button id="addEvent" type="submit">Add event</button>
+                    <button id="addEvent" type="submit">{{ tr('Add event') }}</button>
                 </form>
             </div>
         </div>
     </section>
 
     <section class="workspace-section" id="wallet">
-        <div class="section-head"><div><p class="eyebrow">Personal spending tracker</p><h2>Campus wallet</h2></div></div>
+        <div class="section-head"><div><p class="eyebrow">{{ tr('Personal spending tracker') }}</p><h2>{{ tr('Campus wallet') }}</h2></div></div>
         <div class="wallet-grid">
             <article class="panel balance-panel">
-                <span class="tile-icon">{{ icon('wallet') }}</span><p>Tracked balance</p>
-                <strong id="balance">—</strong><p>All transactions</p>
-                <button class="button-light" id="openDemo" type="button" aria-haspopup="dialog" disabled>Top up wallet</button>
-                <button id="openPayment" type="button" aria-haspopup="dialog" disabled>Pay with my wallet</button>
+                <span class="tile-icon">{{ icon('wallet') }}</span><p>{{ tr('Tracked balance') }}</p>
+                <strong id="balance">—</strong><p>{{ tr('All transactions') }}</p>
+                <button class="button-light" id="openDemo" type="button" aria-haspopup="dialog" disabled>{{ tr('Top up wallet') }}</button>
+                <button id="openPayment" type="button" aria-haspopup="dialog" disabled>{{ tr('Pay with my wallet') }}</button>
             </article>
-            <article class="panel"><h3>Spending summary</h3>
-                <div class="chart-line"><label for="spendingMeter">Expenses <strong id="expenses">—</strong></label><meter id="spendingMeter" min="0" max="1" value="0"></meter></div>
-                <div class="chart-line"><label for="rechargeMeter">Recharges <strong id="recharges">—</strong></label><meter id="rechargeMeter" min="0" max="1" value="0"></meter></div>
-                <p class="muted"><span id="transactionCount">0</span> recorded transactions</p>
+            <article class="panel"><h3>{{ tr('Spending summary') }}</h3>
+                <div class="chart-line"><label for="spendingMeter">{{ tr('Expenses') }} <strong id="expenses">—</strong></label><meter id="spendingMeter" min="0" max="1" value="0"></meter></div>
+                <div class="chart-line"><label for="rechargeMeter">{{ tr('Recharges') }} <strong id="recharges">—</strong></label><meter id="rechargeMeter" min="0" max="1" value="0"></meter></div>
+                <p class="muted"><span id="transactionCount">0</span> {{ tr('recorded transactions') }}</p>
             </article>
             <form id="walletForm" class="panel module-form" method="post" action="{{ url_for('wallet.record') }}" data-import="{{ url_for('wallet.import_browser') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <h3>Record a transaction</h3>
+                <h3>{{ tr('Record a transaction') }}</h3>
                 <div class="field-grid">
                 <label>Description<input type="text" id="description" maxlength="100" required></label>
-                <label>Type<select id="type"><option value="expense">Expense</option><option value="income">Recharge</option></select></label></div>
+                <label>Type<select id="type"><option value="expense">{{ tr('Expense') }}</option><option value="income">{{ tr('Recharge') }}</option></select></label></div>
                 {{ amount_picker('transactionSlider', 'transactionValue') }}
-                <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>Record transaction</button>
+                <p id="walletFeedback" role="status" hidden></p><button id="addTransaction" type="submit" disabled>{{ tr('Record transaction') }}</button>
             </form>
         </div>
         <dialog id="paymentDialog" class="search-dialog" aria-labelledby="paymentTitle">
-            <h3 id="paymentTitle">Pay with my wallet</h3>
+            <h3 id="paymentTitle">{{ tr('Pay with my wallet') }}</h3>
             <form id="paymentForm" class="module-form" action="{{ url_for('payments.start') }}" method="post">
                 {{ amount_picker('paymentAmount', 'paymentValue') }}
-                <p class="muted">Choose how to confirm on your phone. This records an expense in your wallet tracker.</p>
+                <p class="muted">{{ tr('Choose how to confirm on your phone. This records an expense in your wallet tracker.') }}</p>
                 <div class="actions">
-                    <button type="submit" value="qr">QR code</button>
-                    <button type="submit" value="code" class="button-outline">4-digit code</button>
+                    <button type="submit" value="qr">{{ tr('QR code') }}</button>
+                    <button type="submit" value="code" class="button-outline">{{ tr('4-digit code') }}</button>
                 </div>
             </form>
             <div id="paymentPending" hidden>
                 <strong class="payment-total" id="paymentTotal"></strong>
-                <canvas id="paymentQr" role="img" aria-label="Scan to review this wallet payment" hidden></canvas>
+                <canvas id="paymentQr" role="img" aria-label="{{ tr('Scan to review this wallet payment') }}" hidden></canvas>
                 <strong id="paymentCode" hidden></strong>
                 <p id="paymentInstructions"></p>
                 <a id="paymentLink" target="_blank" rel="noopener noreferrer"></a>
-                <p class="muted">Keep this link private. It expires in <span id="paymentTimer"></span>.</p>
+                <p class="muted">{{ tr('Keep this link private. It expires in') }} <span id="paymentTimer"></span>.</p>
             </div>
             <p id="paymentStatus" role="status"></p>
-            <button id="closePayment" type="button" class="button-outline">Cancel</button>
+            <button id="closePayment" type="button" class="button-outline">{{ tr('Cancel') }}</button>
         </dialog>
         <dialog id="demoDialog" class="search-dialog" aria-labelledby="demoTitle" aria-describedby="demoNote">
             <form id="demoForm" class="module-form" method="post" autocomplete="off" action="{{ url_for('wallet.demo_recharge') }}" data-register="{{ url_for('wallet.register_demo_card') }}">
-                <h3 id="demoTitle">Top up wallet</h3>
-                <p class="muted" id="demoNote">Use fictional details only. Never enter real card information.</p>
+                <h3 id="demoTitle">{{ tr('Top up wallet') }}</h3>
+                <p class="muted" id="demoNote">{{ tr('Use fictional details only. Never enter real card information.') }}</p>
                 <fieldset id="demoSetup" hidden disabled>
-                    <button class="button-outline" type="button" id="randomDemo">Generate random details</button>
-                    <label>Virtual card number
-                        <span class="demo-number"><span>XXXX</span><input id="demoDigits" inputmode="numeric" pattern="[0-9]{8}" placeholder="8 digits" required></span>
+                    <button class="button-outline" type="button" id="randomDemo">{{ tr('Generate random details') }}</button>
+                    <label>{{ tr('Virtual card number') }}
+                        <span class="demo-number"><span>XXXX</span><input id="demoDigits" inputmode="numeric" pattern="[0-9]{8}" placeholder="{{ tr('8 digits') }}" required></span>
                     </label>
-                    <label>Cardholder name
+                    <label>{{ tr('Cardholder name') }}
                         <input id="demoAlias" placeholder="Alex Campus" minlength="2" maxlength="40" required>
                     </label>
                     <div class="demo-fields">
-                        <label>Expiry month<select id="demoMonth" required><option value="">MM</option>
+                        <label>{{ tr('Expiry month') }}<select id="demoMonth" required><option value="">MM</option>
                             {% for month in range(1, 13) %}<option>{{ '%02d'|format(month) }}</option>{% endfor %}
                         </select></label>
-                        <label>Expiry year<select id="demoYear" required><option value="">YYYY</option></select></label>
-                        <label>Card code<input id="demoCode" type="text" inputmode="numeric" pattern="[0-9]{3}" placeholder="3 digits" required></label>
+                        <label>{{ tr('Expiry year') }}<select id="demoYear" required><option value="">{{ tr('YYYY') }}</option></select></label>
+                        <label>{{ tr('Card code') }}<input id="demoCode" type="text" inputmode="numeric" pattern="[0-9]{3}" placeholder="{{ tr('3 digits') }}" required></label>
                     </div>
-                    <small>All fields are required. The code is never saved.</small>
+                    <small>{{ tr('All fields are required. The code is never saved.') }}</small>
                 </fieldset>
-                <label id="cardPicker" hidden>Saved cards<select id="savedCards"></select></label>
+                <label id="cardPicker" hidden>{{ tr('Saved cards') }}<select id="savedCards"></select></label>
                 <div id="demoCard" hidden>
                     <div class="demo-card-head"><b>EPIHUB</b></div>
                     <div class="demo-card-head"><span class="demo-chip" aria-hidden="true"></span><b id="demoNumber"></b></div>
                     <div class="demo-card-head"><span id="demoHolder"></span><span id="demoExpiry"></span></div>
                 </div>
                 <div class="actions" id="cardActions" hidden>
-                    <button type="button" id="addCard" class="button-outline">+ Add card</button>
-                    <button type="button" id="replaceDemo" class="button-plain">Edit</button>
-                    <button type="button" id="deleteCard" class="button-plain">Delete card</button>
+                    <button type="button" id="addCard" class="button-outline">{{ tr('+ Add card') }}</button>
+                    <button type="button" id="replaceDemo" class="button-plain">{{ tr('Edit') }}</button>
+                    <button type="button" id="deleteCard" class="button-plain">{{ tr('Delete card') }}</button>
                 </div>
                 <div id="demoChoice" hidden>
                     <div class="transaction-heading">
-                        <label for="demoAmount">Top-up amount</label>
+                        <label for="demoAmount">{{ tr('Top-up amount') }}</label>
                         <output id="demoValue" for="demoAmount"></output>
                     </div>
                     <input type="range" id="demoAmount" min="1" max="500" value="50" step="1">
@@ -176,125 +176,125 @@
                     </div>
                 </div>
                 <div id="demoReview" hidden>
-                    <div><span>Top-up</span><b id="demoTotal"></b></div>
-                    <div><span>Current wallet</span><b id="demoBefore"></b></div>
-                    <div><span>Wallet after top-up</span><b id="demoAfter"></b></div>
+                    <div><span>{{ tr('Top-up') }}</span><b id="demoTotal"></b></div>
+                    <div><span>{{ tr('Current wallet') }}</span><b id="demoBefore"></b></div>
+                    <div><span>{{ tr('Wallet after top-up') }}</span><b id="demoAfter"></b></div>
                 </div>
                 <p id="demoStatus" role="status"></p>
                 <div class="actions">
-                    <button type="button" class="button-outline" id="closeDemo">Cancel</button>
-                    <button type="button" class="button-outline" id="editDemo" hidden>Back</button>
-                    <button type="submit" id="submitDemo" hidden>Review top-up</button>
+                    <button type="button" class="button-outline" id="closeDemo">{{ tr('Cancel') }}</button>
+                    <button type="button" class="button-outline" id="editDemo" hidden>{{ tr('Back') }}</button>
+                    <button type="submit" id="submitDemo" hidden>{{ tr('Review top-up') }}</button>
                 </div>
             </form>
         </dialog>
         <dialog id="deleteCardDialog" class="search-dialog" aria-labelledby="deleteCardTitle" aria-describedby="deleteCardDetails">
-            <h3 id="deleteCardTitle">Delete this card?</h3>
-            <p id="deleteCardDetails">Are you sure you want to delete <strong id="deleteCardName"></strong> from your saved cards? Your wallet balance and transaction history will stay the same.</p>
+            <h3 id="deleteCardTitle">{{ tr('Delete this card?') }}</h3>
+            <p id="deleteCardDetails">{{ tr('Are you sure you want to delete') }} <strong id="deleteCardName"></strong> {{ tr('from your saved cards? Your wallet balance and transaction history will stay the same.') }}</p>
             <div class="actions">
-                <button type="button" class="button-outline" id="cancelDeleteCard" autofocus>Cancel</button>
-                <button type="button" id="confirmDeleteCard" data-url="{{ url_for('wallet.delete_demo_card') }}">Delete card</button>
+                <button type="button" class="button-outline" id="cancelDeleteCard" autofocus>{{ tr('Cancel') }}</button>
+                <button type="button" id="confirmDeleteCard" data-url="{{ url_for('wallet.delete_demo_card') }}">{{ tr('Delete card') }}</button>
             </div>
         </dialog>
         <article class="panel wallet-history">
             <div class="section-head">
-                <h3>Transaction history</h3>
-                <button type="button" class="button-outline" id="clearHistory" aria-haspopup="dialog" hidden>Delete all transactions</button>
+                <h3>{{ tr('Transaction history') }}</h3>
+                <button type="button" class="button-outline" id="clearHistory" aria-haspopup="dialog" hidden>{{ tr('Delete all transactions') }}</button>
             </div>
             <dialog id="clearHistoryDialog" class="search-dialog" aria-labelledby="clearTitle" aria-describedby="clearDetails">
-                <h3 id="clearTitle">Delete all transactions?</h3>
-                <p id="clearDetails">This permanently deletes your entire transaction history, including entries hidden by filters. Your balance stays the same. Expense and recharge totals reset to zero.</p>
+                <h3 id="clearTitle">{{ tr('Delete all transactions?') }}</h3>
+                <p id="clearDetails">{{ tr('This permanently deletes your entire transaction history, including entries hidden by filters. Your balance stays the same. Expense and recharge totals reset to zero.') }}</p>
                 <div class="actions">
-                    <button type="button" class="button-outline" id="cancelClear" autofocus>Cancel</button>
-                    <button type="button" id="confirmClear" data-url="{{ url_for('wallet.clear_history') }}">Delete all transactions</button>
+                    <button type="button" class="button-outline" id="cancelClear" autofocus>{{ tr('Cancel') }}</button>
+                    <button type="button" id="confirmClear" data-url="{{ url_for('wallet.clear_history') }}">{{ tr('Delete all transactions') }}</button>
                 </div>
             </dialog>
             <p id="clearFeedback" role="status" hidden></p>
             <div class="history-filters">
-                <label>Period
+                <label>{{ tr('Period') }}
                     <select id="historyPeriod">
-                        <option value="all">All transactions</option>
-                        <option value="today">Today</option>
-                        <option value="week">Last 7 days</option>
-                        <option value="month">This month</option>
-                        <option value="previous">Last month</option>
-                        <option value="custom">Custom date range</option>
+                        <option value="all">{{ tr('All transactions') }}</option>
+                        <option value="today">{{ tr('Today') }}</option>
+                        <option value="week">{{ tr('Last 7 days') }}</option>
+                        <option value="month">{{ tr('This month') }}</option>
+                        <option value="previous">{{ tr('Last month') }}</option>
+                        <option value="custom">{{ tr('Custom date range') }}</option>
                     </select>
                 </label>
                 <div class="amount-filter">
-                    <label for="amountToggle">Amount (TND)</label>
-                    <button id="amountToggle" type="button" class="button-outline" aria-controls="amountPanel" aria-expanded="false" disabled>All amounts</button>
+                    <label for="amountToggle">{{ tr('Amount (TND)') }}</label>
+                    <button id="amountToggle" type="button" class="button-outline" aria-controls="amountPanel" aria-expanded="false" disabled>{{ tr('All amounts') }}</button>
                     <div id="amountPanel" class="panel" hidden>
                         <output id="amountRange" for="amountLow amountHigh"></output>
                         <div class="amount-slider">
-                            <input id="amountLow" type="range" min="0" aria-label="Minimum amount in TND">
-                            <input id="amountHigh" type="range" min="0" aria-label="Maximum amount in TND">
+                            <input id="amountLow" type="range" min="0" aria-label="{{ tr('Minimum amount in TND') }}">
+                            <input id="amountHigh" type="range" min="0" aria-label="{{ tr('Maximum amount in TND') }}">
                         </div>
                         <div class="actions">
-                            <button class="button-outline" type="button" id="resetAmount">Reset filter</button>
-                            <button type="button" id="applyAmount">Apply</button>
+                            <button class="button-outline" type="button" id="resetAmount">{{ tr('Reset filter') }}</button>
+                            <button type="button" id="applyAmount">{{ tr('Apply') }}</button>
                         </div>
                     </div>
                 </div>
                 <div id="historyDates" hidden>
-                    <label>From<input id="historyFrom" type="date" required></label>
-                    <label>To<input id="historyTo" type="date" required></label>
+                    <label>{{ tr('From') }}<input id="historyFrom" type="date" required></label>
+                    <label>{{ tr('To') }}<input id="historyTo" type="date" required></label>
                 </div>
-                <button class="button-outline" type="button" id="resetHistory">Reset filters</button>
+                <button class="button-outline" type="button" id="resetHistory">{{ tr('Reset filters') }}</button>
             </div>
-            <div class="account-table"><table aria-label="Transaction history"><thead><tr><th scope="col">Description</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Amount</th></tr></thead><tbody id="transactionList"></tbody></table></div>
+            <div class="account-table"><table aria-label="{{ tr('Transaction history') }}"><thead><tr><th scope="col">Description</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col">{{ tr('Amount') }}</th></tr></thead><tbody id="transactionList"></tbody></table></div>
             <div class="history-footer">
-                <p class="muted" id="historyStatus" role="status">Loading transactions…</p>
-                <nav id="historyPages" aria-label="Transaction pages" hidden></nav>
+                <p class="muted" id="historyStatus" role="status">{{ tr('Loading transactions…') }}</p>
+                <nav id="historyPages" aria-label="{{ tr('Transaction pages') }}" hidden></nav>
             </div>
         </article>
     </section>
 
     <section class="workspace-section" id="library">
-        <div class="section-head"><div><p class="eyebrow">Course materials</p><h2>Academic library</h2></div></div>
+        <div class="section-head"><div><p class="eyebrow">{{ tr('Course materials') }}</p><h2>{{ tr('Academic library') }}</h2></div></div>
         {% set resource_message = {'added': 'PDF added to your library.', 'deleted': 'PDF removed from your library.'}.get(request.args.get('resource')) %}
-        {% if resource_message %}<p class="notice" role="status">{{ resource_message }}</p>{% endif %}
+        {% if resource_message %}<p class="notice" role="status">{{ tr(resource_message) }}</p>{% endif %}
         <div class="dashboard-grid library-grid">
             <div class="panel">
-                <div class="section-head"><h3>Recent resources</h3></div>
+                <div class="section-head"><h3>{{ tr('Recent resources') }}</h3></div>
                 <div class="field-grid library-filters">
-                    <label>Search resources<input type="search" id="searchDocument" placeholder="Title or subject"></label>
-                    <label>Category<select id="filterDocument"><option value="">All categories</option>{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
+                    <label>{{ tr('Search resources') }}<input type="search" id="searchDocument" placeholder="{{ tr('Title or subject') }}"></label>
+                    <label>{{ tr('Category') }}<select id="filterDocument"><option value="">{{ tr('All categories') }}</option>{% for kind in kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>
                 </div>
                 <ul class="resource-list" id="documentList">
                     {% for resource in resources %}
-                    <li class="resource-card" data-resource data-kind="{{ resource.kind }}" data-keywords="{{ resource.title }} {{ resource.subject }}">
+                    <li class="resource-card" data-resource data-kind="{{ tr(resource.kind) }}" data-keywords="{{ resource.title }} {{ resource.subject }}">
                         <span class="file-badge">PDF</span>
-                        <div><strong>{{ resource.title }}</strong><small>{{ resource.subject }} · {{ resource.kind }}</small></div>
+                        <div><strong>{{ resource.title }}</strong><small>{{ resource.subject }} · {{ tr(resource.kind) }}</small></div>
                         <div class="actions">
-                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" data-preview class="button button-outline" aria-label="Preview {{ resource.title }}">View</a>
-                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" class="button button-outline" aria-label="Download {{ resource.title }}">Download</a>
-                            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="Remove this PDF from your library?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-plain" aria-label="Remove {{ resource.title }}">Remove</button></form>
+                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" data-preview class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
+                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" class="button button-outline" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ tr('Download') }}</a>
+                            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="{{ tr('Remove this PDF from your library?') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-plain" aria-label="{{ tr('Remove') }} {{ resource.title }}">{{ tr('Remove') }}</button></form>
                         </div>
                     </li>
                     {% endfor %}
                 </ul>
-                <p class="empty-state" id="libraryEmpty" {% if resources %}hidden{% endif %}>{% if resources %}No matching documents.{% else %}No PDFs saved yet.{% endif %}</p>
+                <p class="empty-state" id="libraryEmpty" {% if resources %}hidden{% endif %}>{% if resources %}{{ tr('No matching documents.') }}{% else %}{{ tr('No PDFs saved yet.') }}{% endif %}</p>
                 <p role="status" id="libraryStatus" hidden></p>
             </div>
             <form class="panel module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
-                <h3>Add a PDF</h3><p class="muted">Your uploaded PDFs are private to your account.</p>
+                <h3>{{ tr('Add a PDF') }}</h3><p class="muted">{{ tr('Your uploaded PDFs are private to your account.') }}</p>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label>Title<input name="title" id="documentTitle" maxlength="100" required></label>
-                <label>Subject<input name="subject" id="documentSubject" maxlength="80" required></label>
-                <label>Category<select name="kind" id="documentType">{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
-                <label>PDF file<input type="file" name="file" id="documentFile" accept=".pdf,application/pdf" required><small>Up to 8 MB.</small></label>
-                <button id="uploadDocument" type="submit">Add to library</button>
+                <label>{{ tr('Title') }}<input name="title" id="documentTitle" maxlength="100" required></label>
+                <label>{{ tr('Subject') }}<input name="subject" id="documentSubject" maxlength="80" required></label>
+                <label>{{ tr('Category') }}<select name="kind" id="documentType">{% for kind in kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>
+                <label>{{ tr('PDF file') }}<input type="file" name="file" id="documentFile" accept=".pdf,application/pdf" required><small>{{ tr('Up to 8 MB.') }}</small></label>
+                <button id="uploadDocument" type="submit">{{ tr('Add to library') }}</button>
             </form>
         </div>
     </section>
     <section class="panel legacy-panel" id="legacyPanel" hidden>
-        <h2>Recover earlier browser data</h2>
-        <p>This browser has wallet or calendar records from before EPIHUB accounts had separate storage. Import them only if they belong to you.</p>
+        <h2>{{ tr('Recover earlier browser data') }}</h2>
+        <p>{{ tr('This browser has wallet or calendar records from before EPIHUB accounts had separate storage. Import them only if they belong to you.') }}</p>
         <p id="legacyStatus" role="status"></p>
-        <button type="button" id="importLegacy">Import my earlier records</button>
+        <button type="button" id="importLegacy">{{ tr('Import my earlier records') }}</button>
     </section>
-    <noscript><p class="notice">Enable JavaScript to use the personal wallet and schedule.</p></noscript>
+    <noscript><p class="notice">{{ tr('Enable JavaScript to use the personal wallet and schedule.') }}</p></noscript>
 </div>
 <script src="{{ url_for('js', filename='script.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>

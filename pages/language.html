@@ -1,0 +1,13 @@
+<details class="language-menu">
+    <summary aria-label="{{ tr('Language') }}" title="{{ tr('Language') }}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+        </svg>
+        {{ language()|upper }}
+    </summary>
+    <div>
+        {% for code, name in [('en', 'English'), ('fr', 'Français')] %}
+        <a href="{{ language_link(code) }}" lang="{{ code }}" {% if language() == code %}aria-current="true"{% endif %}>{{ name }}</a>
+        {% endfor %}
+    </div>
+</details>

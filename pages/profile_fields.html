@@ -1,16 +1,16 @@
-<label>First name
+<label>{{ tr('First name') }}
     <input name="first_name" autocomplete="given-name" maxlength="80"
            value="{{ values['first_name'] | default('') }}" required>
 </label>
-<label>Last name
+<label>{{ tr('Last name') }}
     <input name="last_name" autocomplete="family-name" maxlength="80"
            value="{{ values['last_name'] | default('') }}" required>
 </label>
-<label>Email
+<label>{{ tr('Email') }}
     <input type="email" name="email" autocomplete="email" maxlength="254"
            value="{{ values['email'] | default('') }}" required>
 </label>
-<label>Phone number (optional, private)
+<label>{{ tr('Phone number (optional, private)') }}
     <input type="tel" name="phone_number" autocomplete="tel" maxlength="25" minlength="7"
            value="{{ values['phone_number'] | default('', true) }}">
 </label>

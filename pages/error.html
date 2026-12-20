@@ -1,8 +1,8 @@
 {% extends "account_base.html" %}
-{% block title %}{{ error.name }}{% endblock %}
+{% block title %}{{ tr(error.name) }}{% endblock %}
 {% block content %}
 <section class="account-card">
-    <h1>{{ error.name }}</h1>
-    <p>{{ error.description }}</p>
+    <h1>{{ tr(error.name) }}</h1>
+    <p>{{ tr(error.description) }}</p>
 </section>
 {% endblock %}

@@ -5,6 +5,7 @@ import time
 from flask import Blueprint, abort, current_app, g, render_template, request, url_for
 
 from .db import db, write_transaction
+from .i18n import language
 from .security import digest, login_required, require_current_user
 from .wallet import campus_today, millimes, summary
 
@@ -15,7 +16,7 @@ LIFETIME = 300
 
 def phone_link(token):
     base = current_app.config.get("PHONE_ORIGIN") or request.host_url.rstrip("/")
-    return base + url_for("phone.review", token=token)
+    return base + url_for("phone.review", token=token, lang=language())
 
 
 @bp.post("")
