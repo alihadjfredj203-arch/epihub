@@ -46,8 +46,8 @@
     </form>
     {% endif %}
 </section>
-<details class="account-card profile-option">
-    <summary><h2>{{ tr('Change password') }}</h2>{{ icon('chevron') }}</summary>
+<section class="account-card">
+    <h2>{{ tr('Change password') }}</h2>
     <form class="account-form" method="post" action="{{ url_for('users.change_password') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>{{ tr('Current password') }}
@@ -59,7 +59,7 @@
         <p>{{ tr('Use at least 15 characters. Changing your password signs you out on all devices.') }}</p>
         <button type="submit">{{ tr('Change password') }}</button>
     </form>
-</details>
+</section>
 {% if g.user.role != 'SUPER_ADMIN' %}
 <section class="account-card">
     <h2>{{ tr('Delete my account') }}</h2>
