@@ -62,19 +62,21 @@ def access_error(user, portal, mode):
             return "For the Super Admin account, choose No ID."
         return None
     if not user["approved"] or (user["role"] == "ADMIN" and not user["id_hash"]):
+        if mode == "id":
+            return "No student ID was found for this account. Check your ID. If it is correct, ask an administrator to register it."
         return "Access pending. Ask an administrator to approve your account before logging in."
     if mode == "none":
         if user["id_hash"]:
             return "This account requires a student ID. Choose I have an ID and enter it."
         return None
     if not user["id_hash"]:
-        return "This account is approved without an ID. Choose No ID."
+        return "No student ID was found for this account. Check your ID or choose No ID to use your existing approval."
     try:
         value = accounts.student_id(request.form.get("student_id", ""))
-    except accounts.InvalidAccount as error:
-        return str(error)
+    except accounts.InvalidAccount:
+        return "Invalid student ID format. Check your ID and use 4 to 64 letters, digits, hyphens or underscores."
     if not accounts.matches_password(user["id_hash"], value):
-        return "The student ID does not match this account. Check it or contact an administrator."
+        return "Incorrect student ID. Check the letters, numbers and capitalization, then try again."
 
 
 @bp.route("/login", methods=["GET", "POST"])
