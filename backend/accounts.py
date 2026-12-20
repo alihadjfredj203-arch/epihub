@@ -46,6 +46,18 @@ def password_hash(password):
     return hasher.hash(password)
 
 
+def student_id(value):
+    value = value.strip()
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{4,64}", value):
+        raise InvalidAccount("Use 4 to 64 letters, digits, hyphens or underscores for the student ID.")
+    return value
+
+
+def protected_id(value):
+    value = student_id(value)
+    return hasher.hash(value), "X" * (len(value) - 3) + value[-3:]
+
+
 def matches_password(encoded, password):
     if len(password) > 128:
         return False

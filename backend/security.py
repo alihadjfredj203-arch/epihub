@@ -33,14 +33,35 @@ def load_session():
             g.session = None
 
 
+def allowed_owner(connection, user):
+    if user is None or user["role"] != "SUPER_ADMIN":
+        return user
+    # Older installations could have several super admins. Never pick one arbitrarily.
+    owner = current_app.config.get("SUPER_ADMIN_ID")
+    if owner is None:
+        rows = connection.execute(
+            "SELECT id FROM users WHERE role = 'SUPER_ADMIN' AND status = 'ACTIVE' LIMIT 2"
+        ).fetchall()
+        if len(rows) != 1:
+            return None
+        owner = rows[0]["id"]
+    return user if str(owner) == str(user["id"]) else None
+
+
 def active_session_user(connection):
-    return connection.execute(
+    user = connection.execute(
         """SELECT users.id, first_name, last_name, email, role, status, created_at,
-                  updated_at, last_login
+                  updated_at, last_login, c.portal
            FROM users JOIN sessions ON sessions.user_id = users.id
-           WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND status = 'ACTIVE'""",
+           JOIN login_context c ON c.token_hash = sessions.token_hash AND c.login_role = users.role
+           LEFT JOIN login_access a ON a.user_id = users.id
+           WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND status = 'ACTIVE'
+             AND (c.portal = 'user' OR role IN ('ADMIN','SUPER_ADMIN'))
+             AND (role = 'SUPER_ADMIN' OR (role = 'USER' AND a.user_id IS NOT NULL)
+                  OR (role = 'ADMIN' AND a.id_hash IS NOT NULL))""",
         (g.session["token_hash"], int(time.time())),
     ).fetchone()
+    return allowed_owner(connection, user)
 
 
 def require_current_user(connection, role=None):
@@ -144,7 +165,7 @@ def roles_required(*roles):
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
-            if g.user["role"] not in roles:
+            if g.user["portal"] != "admin" or g.user["role"] not in roles:
                 abort(403)
             return view(*args, **kwargs)
 

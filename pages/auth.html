@@ -17,6 +17,12 @@
         {% if registering %}
             {% include "profile_fields.html" %}
         {% else %}
+            <fieldset class="access-choice">
+                <legend>{{ tr('Log in as') }}</legend>
+                {% for key, label in [('user','User'), ('admin','Admin')] %}
+                <label><input type="radio" name="portal" value="{{ key }}" required {% if values.get('portal', 'user') == key %}checked{% endif %}>{{ tr(label) }}</label>
+                {% endfor %}
+            </fieldset>
             <label>{{ tr('Email') }}
                 <input type="email" name="email" autocomplete="username" maxlength="254"
                        value="{{ values.get('email', '') }}" required>
@@ -27,7 +33,24 @@
                    {% if registering %}minlength="15" autocomplete="new-password" aria-describedby="password-help"
                    {% else %}autocomplete="current-password"{% endif %}>
         </label>
-        {% if registering %}<p id="password-help">{{ tr('Use at least 15 characters.') }}</p>{% endif %}
+        {% if registering %}
+        <p id="password-help">{{ tr('Use at least 15 characters.') }} {{ tr('An administrator must approve your account before you can log in.') }}</p>
+        {% else %}
+        {% set choice = values.get('id_mode') %}
+        <fieldset class="access-choice">
+            <legend>{{ tr('Do you have a student ID?') }}</legend>
+            <label><input type="radio" name="id_mode" value="id" required {% if choice == 'id' %}checked{% endif %}>{{ tr('I have an ID') }}</label>
+            <label><input type="radio" name="id_mode" value="none" required {% if choice == 'none' %}checked{% endif %}>{{ tr('No ID') }}</label>
+        </fieldset>
+        <div class="access-hint" aria-live="polite">
+            <p class="id-initial">{{ tr('Choose the access option approved by your administrator.') }}</p>
+            <p class="id-none">{{ tr('You can log in without a student ID only with administrator approval. If approved, press Log in.') }}</p>
+            <div class="id-required">
+                <label>{{ tr('Student ID') }}<input type="password" name="student_id" minlength="4" maxlength="64" autocomplete="off"></label>
+                <p>{{ tr('Enter the student ID approved for your account.') }}</p>
+            </div>
+        </div>
+        {% endif %}
         {% if not registering %}<a class="text-link forgot-link" href="{{ url_for('auth.forgot') }}">{{ tr('Forgot password?') }}</a>{% endif %}
         <button type="submit">{{ tr(heading) }}</button>
     </form>

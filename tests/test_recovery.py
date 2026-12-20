@@ -69,8 +69,13 @@ class RecoveryTests(unittest.TestCase):
             with self.subTest(role=role):
                 self.update("UPDATE users SET role=?,password_hash=?", role, accounts.password_hash(OLD))
                 self.update("DELETE FROM login_limits")
+                self.update("DELETE FROM login_access")
+                if role != "SUPER_ADMIN":
+                    self.update("INSERT INTO login_access SELECT id, ?, ? FROM users",
+                                *accounts.protected_id("TEST-123"))
+                options = dict(portal="user", id_mode="none" if role == "SUPER_ADMIN" else "id", student_id="TEST-123")
                 other = self.app.test_client()
-                self.assertEqual(self.post("/login", other, email=EMAIL, password=OLD).status_code, 303)
+                self.assertEqual(self.post("/login", other, **options, email=EMAIL, password=OLD).status_code, 303)
                 code = self.send()
                 with self.app.app_context():
                     row = db().execute("SELECT code_mac FROM password_resets").fetchone()
@@ -84,8 +89,8 @@ class RecoveryTests(unittest.TestCase):
                 self.assertIn(b"Password reset successfully", self.client.get(response.location).data)
                 self.assertEqual(self.client.get(RESET).location, START)
                 self.assertEqual(other.get("/profile").location, "/login")
-                self.assertEqual(self.post("/login", other, email=EMAIL, password=OLD).status_code, 401)
-                self.assertEqual(self.post("/login", other, email=EMAIL, password=NEW).status_code, 303)
+                self.assertEqual(self.post("/login", other, **options, email=EMAIL, password=OLD).status_code, 401)
+                self.assertEqual(self.post("/login", other, **options, email=EMAIL, password=NEW).status_code, 303)
                 with self.app.app_context():
                     self.assertEqual(db().execute("SELECT role FROM users").fetchone()[0], role)
                     self.assertEqual(db().execute("SELECT count(*) FROM password_resets").fetchone()[0], 0)

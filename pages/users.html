@@ -2,15 +2,32 @@
 {% block title %}{{ tr('Manage users') }}{% endblock %}
 {% block content %}
 <section class="account-card account-card-wide">
+    <p class="eyebrow">{{ tr('Admin') }} · {{ tr(g.user.role) }}</p>
     <h1>{{ tr('Manage users') }}</h1>
+    {% if request.args.get('saved') %}<p class="notice" role="status">{{ tr('Changes saved.') }}</p>{% endif %}
+    {% if g.user.role == 'SUPER_ADMIN' %}
+    <details class="admin-appoint">
+        <summary>{{ tr('Add admin') }}</summary>
+        <p>{{ tr('Use the full name and email of a registered account. For an existing admin this replaces their student ID.') }}</p>
+        <form class="account-form" action="{{ url_for('users.appoint') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>{{ tr('Full name') }}<input name="name" maxlength="161" required></label>
+            <label>{{ tr('Email') }}<input name="email" type="email" maxlength="254" required></label>
+            <label>{{ tr('Student ID') }}<input type="password" name="student_id" autocomplete="off" minlength="4" maxlength="64" required></label>
+            <button>{{ tr('Add admin') }}</button>
+        </form>
+    </details>
+    {% endif %}
+    <p class="muted">{{ tr('Select a name to review access. Pending accounts cannot log in.') }}</p>
     <div class="account-table">
         <table>
-            <thead><tr><th>{{ tr('Name') }}</th><th>{{ tr('Email') }}</th><th>{{ tr('Role') }}</th><th>{{ tr('Status') }}</th></tr></thead>
+            <thead><tr><th>{{ tr('Name') }}</th><th>{{ tr('Email') }}</th><th>{{ tr('Student ID') }}</th><th>{{ tr('Role') }}</th><th>{{ tr('Status') }}</th></tr></thead>
             <tbody>
                 {% for user in users %}
                     <tr>
                         <td><a href="{{ url_for('users.detail', user_id=user.id) }}">{{ user.first_name }} {{ user.last_name }}</a></td>
                         <td>{{ user.email }}</td>
+                        <td><span class="access-badge">{{ user.masked_id or tr('No ID' if user.approved or user.role == 'SUPER_ADMIN' else 'Pending') }}</span></td>
                         <td>{{ tr(user.role) }}</td>
                         <td>{{ tr(user.status) }}</td>
                     </tr>

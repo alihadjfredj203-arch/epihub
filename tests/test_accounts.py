@@ -34,14 +34,20 @@ class AccountTests(unittest.TestCase):
     def post(self, page, token, client=None, **fields):
         return (client or self.client).post(page, data={"csrf_token": token, **fields})
 
-    def register(self, email=STUDENT, **fields):
-        return self.post("/register", self.token("/register"), **{
+    def register(self, email=STUDENT, approved=True, **fields):
+        result = self.post("/register", self.token("/register"), **{
             "email": email, "first_name": "Sam", "last_name": "River",
             "phone_number": "+33 123456789", "password": PASSWORD, **fields,
         })
 
-    def login(self, email=STUDENT, client=None, password=PASSWORD):
-        return self.post("/login", self.token("/login", client), client, email=email, password=password)
+        if approved and result.status_code == 303:
+            with self.app.app_context(), db() as connection:
+                connection.execute("INSERT INTO login_access(user_id) SELECT id FROM users WHERE email = ?", (email,))
+        return result
+
+    def login(self, email=STUDENT, client=None, password=PASSWORD, portal="user", mode="none", student_id=""):
+        return self.post("/login", self.token("/login", client), client, email=email, password=password,
+                         portal=portal, id_mode=mode, student_id=student_id)
 
     def row(self, email=STUDENT):
         with self.app.app_context():
@@ -104,7 +110,7 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn(PASSWORD.encode(), page.data)
         fresh = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)[1].decode()
         self.assertNotEqual(stale, fresh)
-        self.assertEqual(self.post("/login", fresh, phone, email=STUDENT, password=PASSWORD).location,
+        self.assertEqual(self.post("/login", fresh, phone, email=STUDENT, password=PASSWORD, portal="user", id_mode="none").location,
                          DASHBOARD)
         for device in (self.client, phone):
             self.assertEqual(device.get(DASHBOARD).status_code, 200)
@@ -153,7 +159,7 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post(target, self.token("/profile"), role="ADMIN",
                                    status="ACTIVE").status_code, 403)
         admin = self.app.test_client()
-        self.assertEqual(self.login(OWNER, admin).status_code, 303)
+        self.assertEqual(self.login(OWNER, admin, portal="admin").status_code, 303)
         token = self.token(owner, admin)
         self.assertEqual(self.post(owner, token, admin, role="USER", status="ACTIVE").status_code, 409)
         self.assertEqual(self.post(owner, token, admin, role="SUPER_ADMIN", status="DISABLED").status_code, 409)
@@ -164,14 +170,91 @@ class AccountTests(unittest.TestCase):
             self.assertIn(STUDENT.encode(), response.data)
             self.assertNotIn(b"123456789", response.data)
             self.assertNotIn(b"$argon2", response.data)
-        self.assertEqual(self.post(target, token, admin, role="ADMIN", status="DISABLED").status_code, 303)
+        self.assertEqual(self.post(target, token, admin, role="SUPER_ADMIN", status="ACTIVE").status_code, 403)
+        self.assertEqual(self.post(target, token, admin, role="ADMIN", status="ACTIVE").status_code, 403)
+        self.assertEqual(self.post("/users/admins", token, admin, name="Sam River", email=STUDENT,
+                                   student_id="CAMPUS123").status_code, 303)
         self.assertEqual(self.client.get(DASHBOARD).location, "/login")
-        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.post(target, token, admin, role="ADMIN", status="DISABLED").status_code, 303)
+        self.assertEqual(self.login(mode="id", student_id="CAMPUS123").status_code, 401)
         self.assertEqual(self.post(target, token, admin, role="ADMIN", status="ACTIVE").status_code, 303)
-        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(self.login(mode="id", student_id="CAMPUS123").status_code, 303)
         self.assertEqual(self.client.get("/users").status_code, 403)
+        self.assertNotIn(b"Manage users", self.client.get(DASHBOARD).data)
         self.assertEqual(self.post(target, self.token("/profile"), role="SUPER_ADMIN",
                                    status="ACTIVE").status_code, 403)
+
+    def test_access_approval_and_delegation(self):
+        self.bootstrap()
+        self.register(approved=False)
+        self.register("other@example.org", approved=False)
+        target = f"/users/{self.row()['id']}"
+        other = f"/users/{self.row('other@example.org')['id']}"
+        self.assertIn(b"Access pending", self.login().data)
+        self.assertEqual(self.login(portal="admin").status_code, 401)
+        owner = self.app.test_client()
+        self.assertEqual(self.login(OWNER, owner, portal="admin").location, "/users")
+        token = self.token("/users", owner)
+        self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
+                                   name="Wrong name", student_id="ST1234").status_code, 400)
+        self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
+                                   name="Sam River", student_id="ST1234").status_code, 303)
+        self.assertEqual(self.login(portal="admin").status_code, 401)
+        self.assertEqual(self.login(portal="admin", mode="id", student_id="1234").status_code, 401)
+        self.assertEqual(self.login(portal="admin", mode="id", student_id="ST1234").location, "/users")
+        page = self.client.get("/users").data
+        self.assertIn(b"XXX234", page)
+        self.assertNotIn(b"ST1234", page)
+        self.assertNotIn(b"Add admin", page)
+        key = self.token(other)
+        self.assertEqual(self.post("/users/admins", key).status_code, 403)
+        self.assertEqual(self.post(other, key, role="ADMIN", status="ACTIVE").status_code, 403)
+        self.assertEqual(self.post(target + "/access", key, id_mode="none").status_code, 403)
+        self.assertEqual(self.post(other + "/access", key, id_mode="id", student_id="A12").status_code, 400)
+        self.assertEqual(self.post(other + "/access", key, id_mode="id", student_id="A12345").status_code, 303)
+        student = self.app.test_client()
+        def sign_in(**kwargs):
+            return self.login("other@example.org", student, **kwargs)
+        self.assertEqual(sign_in().status_code, 401)
+        self.assertEqual(sign_in(mode="id").status_code, 401)
+        self.assertEqual(sign_in(mode="id", student_id="ST1234").status_code, 401)
+        self.assertEqual(sign_in(mode="id", student_id="A12345").location, DASHBOARD)
+        self.assertNotIn(b"XXX345", student.get(DASHBOARD).data)
+        self.assertEqual(self.post(other + "/access", key, id_mode="none").status_code, 303)
+        self.assertEqual(student.get(DASHBOARD).location, "/login")
+        self.assertEqual(sign_in(mode="id", student_id="A12345").status_code, 401)
+        self.assertEqual(sign_in().location, DASHBOARD)
+        self.assertEqual(self.post(other + "/access", key, id_mode="pending").status_code, 303)
+        self.assertEqual(student.get(DASHBOARD).location, "/login")
+        self.assertEqual(sign_in().status_code, 401)
+        self.assertEqual(self.post(target, token, owner, role="USER", status="ACTIVE").status_code, 303)
+        self.assertEqual(self.client.get("/users").location, "/login")
+
+    def test_legacy_sessions_and_existing_owner_setup(self):
+        self.register(approved=False)
+        with self.app.app_context():
+            with db() as conn:
+                conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", ("old", "token", self.row()["id"], 4102444800))
+            init_db()
+            self.assertIsNone(db().execute("SELECT 1 FROM sessions WHERE token_hash='old'").fetchone())
+        self.assertEqual(self.login(portal="admin").status_code, 401)
+        for password, expected in [("wrong", 1), (PASSWORD, 0)]:
+            with patch("backend.bootstrap.getpass.getpass", return_value=password):
+                result = self.app.test_cli_runner().invoke(
+                    args=["init-super-admin", "--existing"], input=STUDENT + "\n",
+                )
+            self.assertEqual(result.exit_code, expected, result.output)
+        self.assertEqual(self.login(portal="admin").location, "/users")
+        with self.app.app_context():
+            init_db()
+        self.assertEqual(self.client.get("/users").status_code, 200)
+        with self.app.app_context(), db() as conn:
+            conn.execute("INSERT INTO users(first_name,last_name,email,password_hash,role) "
+                         "SELECT first_name,last_name,?,password_hash,role FROM users WHERE email=?", (OWNER, STUDENT))
+        self.assertEqual(self.client.get("/users").location, "/login")
+        self.app.config["SUPER_ADMIN_ID"] = str(self.row()["id"])
+        self.assertEqual(self.client.get("/users").status_code, 200)
+        self.assertEqual(self.login(OWNER, self.app.test_client(), portal="admin").status_code, 401)
 
     def test_login_limit_persists_across_browser_sessions(self):
         self.assertEqual(self.register().status_code, 303)

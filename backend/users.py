@@ -89,14 +89,18 @@ def change_password():
     return redirect(url_for("auth.login"), code=303)
 
 
+MANAGEMENT_QUERY = f"""SELECT {PROFILE_COLUMNS}, a.masked_id, a.user_id AS approved
+                       FROM users LEFT JOIN login_access a ON users.id = a.user_id"""
+
+
 @bp.get("/users")
-@roles_required("SUPER_ADMIN")
+@roles_required("SUPER_ADMIN", "ADMIN")
 def index():
     after = request.args.get("after", 0, type=int)
     if not 0 <= after <= 2**63 - 1:
         abort(400)
     rows = db().execute(
-        f"SELECT {PROFILE_COLUMNS} FROM users WHERE id > ? ORDER BY id LIMIT 51", (after,),
+        MANAGEMENT_QUERY + " WHERE id > ? ORDER BY id LIMIT 51", (after,),
     ).fetchall()
     return render_template("users.html", users=rows[:50], more=len(rows) > 50)
 
@@ -104,40 +108,99 @@ def index():
 def managed_user(connection, user_id):
     if user_id > 2**63 - 1:
         abort(404)
-    user = connection.execute(
-        f"SELECT {PROFILE_COLUMNS} FROM users WHERE id = ?", (user_id,),
-    ).fetchone()
+    user = connection.execute(MANAGEMENT_QUERY + " WHERE id = ?", (user_id,)).fetchone()
     if user is None:
         abort(404)
     return user
 
 
-@bp.route("/users/<int:user_id>", methods=["GET", "POST"])
+def admin_actor(connection, super_only=False):
+    actor = require_current_user(connection)
+    if actor["portal"] != "admin" or actor["role"] not in ("ADMIN", "SUPER_ADMIN"):
+        abort(403)
+    if super_only and actor["role"] != "SUPER_ADMIN":
+        abort(403)
+    return actor
+
+
+def save_access(connection, user_id, credentials):
+    if credentials is None:
+        connection.execute("DELETE FROM login_access WHERE user_id = ?", (user_id,))
+    else:
+        connection.execute(
+            """INSERT INTO login_access(user_id, id_hash, masked_id) VALUES (?, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET id_hash = excluded.id_hash, masked_id = excluded.masked_id""",
+            (user_id, *credentials),
+        )
+    revoke_user_sessions(connection, user_id)
+
+
+@bp.post("/users/admins")
 @roles_required("SUPER_ADMIN")
+def appoint():
+    try:
+        email = accounts.email_address(request.form.get("email", ""))
+        credentials = accounts.protected_id(request.form.get("student_id", ""))
+    except accounts.InvalidAccount as error:
+        abort(400, str(error))
+    name = " ".join(request.form.get("name", "").casefold().split())
+    with write_transaction() as connection:
+        admin_actor(connection, super_only=True)
+        target = connection.execute(
+            "SELECT id, first_name, last_name, role, status FROM users WHERE email = ?", (email,),
+        ).fetchone()
+        if not target or name != " ".join((target["first_name"] + " " + target["last_name"]).casefold().split()):
+            abort(400, "Enter the full name and email of a registered account.")
+        if target["role"] == "SUPER_ADMIN" or target["status"] != "ACTIVE":
+            abort(409, "Choose an active account other than the Super Admin.")
+        connection.execute("UPDATE users SET role = 'ADMIN', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                           (target["id"],))
+        save_access(connection, target["id"], credentials)
+    return redirect(url_for("users.index", saved=1), code=303)
+
+
+@bp.post("/users/<int:user_id>/access")
+@roles_required("SUPER_ADMIN", "ADMIN")
+def access(user_id):
+    mode = request.form.get("id_mode")
+    if mode not in ("id", "none", "pending"):
+        abort(400)
+    credentials = None if mode == "pending" else (None, None)
+    if mode == "id":
+        try:
+            credentials = accounts.protected_id(request.form.get("student_id", ""))
+        except accounts.InvalidAccount as error:
+            abort(400, str(error))
+    with write_transaction() as connection:
+        admin_actor(connection)
+        target = managed_user(connection, user_id)
+        if target["role"] != "USER":
+            abort(403)
+        save_access(connection, user_id, credentials)
+    return redirect(url_for("users.index", saved=1), code=303)
+
+
+@bp.route("/users/<int:user_id>", methods=["GET", "POST"])
+@roles_required("SUPER_ADMIN", "ADMIN")
 def detail(user_id):
     if request.method == "GET":
-        return render_template("user.html", account=managed_user(db(), user_id),
-                               roles=accounts.ROLES, statuses=accounts.STATUSES)
+        return render_template("user.html", account=managed_user(db(), user_id), statuses=accounts.STATUSES)
 
     role = request.form.get("role")
     status = request.form.get("status")
     if role not in accounts.ROLES or status not in accounts.STATUSES:
         abort(400, "Select a valid role and status.")
     with write_transaction() as connection:
-        actor = require_current_user(connection, "SUPER_ADMIN")
+        admin_actor(connection, super_only=True)
         target = managed_user(connection, user_id)
+        if target["role"] == "SUPER_ADMIN":
+            abort(409, "The Super Admin account is protected.")
+        if role != target["role"] and role != "USER":
+            abort(403)
         if (role, status) != (target["role"], target["status"]):
-            if (target["role"], target["status"]) == ("SUPER_ADMIN", "ACTIVE"):
-                other = connection.execute(
-                    "SELECT 1 FROM users WHERE role = 'SUPER_ADMIN' AND status = 'ACTIVE' AND id <> ?",
-                    (user_id,),
-                ).fetchone()
-                if other is None and (role, status) != ("SUPER_ADMIN", "ACTIVE"):
-                    abort(409, "EPIHUB must have at least one active super administrator.")
             connection.execute(
                 "UPDATE users SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 (role, status, user_id),
             )
             revoke_user_sessions(connection, user_id)
-    endpoint = "auth.login" if actor["id"] == user_id and g.get("clear_session") else "users.index"
-    return redirect(url_for(endpoint), code=303)
+    return redirect(url_for("users.index", saved=1), code=303)

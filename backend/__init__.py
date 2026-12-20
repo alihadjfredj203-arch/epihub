@@ -28,6 +28,7 @@ def create_app(config=None):
         TRUSTED_HOSTS=os.environ.get("EPIHUB_TRUSTED_HOSTS", os.environ.get(
             "CAMPUSHUB_TRUSTED_HOSTS", "localhost,127.0.0.1")).split(","),
         MAX_CONTENT_LENGTH=16 * 1024,
+        SUPER_ADMIN_ID=os.environ.get("EPIHUB_SUPER_ADMIN_ID"),
     )
     if config is not None:
         app.config.update(config)

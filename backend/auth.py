@@ -5,7 +5,7 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from . import accounts, recovery
 from .db import db, write_transaction
-from .security import issue_session, login_required, require_current_user, reserve_login_attempt
+from .security import allowed_owner, digest, issue_session, login_required, require_current_user, reserve_login_attempt
 
 bp = Blueprint("auth", __name__)
 
@@ -41,12 +41,46 @@ def forbidden(error):
     return render_template("error.html", error=error), 403
 
 
+def login_candidate(connection, email):
+    user = connection.execute(
+        """SELECT u.id, u.role, u.status, u.password_hash, a.user_id AS approved, a.id_hash
+           FROM users u LEFT JOIN login_access a ON a.user_id = u.id WHERE u.email = ?""",
+        (email,),
+    ).fetchone()
+    return allowed_owner(connection, user)
+
+
+def access_error(user, portal, mode):
+    if portal not in ("admin", "user") or mode not in ("id", "none"):
+        return "Choose a login area and tell us if you have a student ID."
+    if portal == "admin" and user["role"] == "USER":
+        return "Admin login is restricted to appointed administrators."
+    if user["role"] == "SUPER_ADMIN":
+        if mode != "none":
+            return "For the Super Admin account, choose No ID."
+        return None
+    if not user["approved"] or (user["role"] == "ADMIN" and not user["id_hash"]):
+        return "Access pending. Ask an administrator to approve your account before logging in."
+    if mode == "none":
+        if user["id_hash"]:
+            return "This account requires a student ID. Choose I have an ID and enter it."
+        return None
+    if not user["id_hash"]:
+        return "This account is approved without an ID. Choose No ID."
+    try:
+        value = accounts.student_id(request.form.get("student_id", ""))
+    except accounts.InvalidAccount as error:
+        return str(error)
+    if not accounts.matches_password(user["id_hash"], value):
+        return "The student ID does not match this account. Check it or contact an administrator."
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user is not None:
         return redirect(url_for("dashboard"))
     if request.method == "GET":
-        notice = "Account created. You can now log in." if request.args.get("registered") else None
+        notice = "Account created. Ask an administrator to approve your access." if request.args.get("registered") else None
         if request.args.get("reset") == "1":
             notice = "Password reset successfully. Log in with your new password."
         if request.args.get("retry") == "1":
@@ -63,16 +97,21 @@ def login():
         return render_template("auth.html", mode="login", values=request.form,
                                error="Too many login attempts. Try again later."), 429, {"Retry-After": str(retry)}
 
-    candidate = db().execute(
-        "SELECT id, password_hash, status FROM users WHERE email = ?", (email,),
-    ).fetchone()
+    candidate = login_candidate(db(), email)
     encoded = candidate["password_hash"] if candidate else accounts.dummy_hash
     valid = accounts.matches_password(encoded, request.form.get("password", ""))
     if not valid or candidate is None or candidate["status"] != "ACTIVE":
         return render_template("auth.html", mode="login", values=request.form,
                                error="Invalid email or password."), 401
 
+    portal = request.form.get("portal")
+    error = access_error(candidate, portal, request.form.get("id_mode"))
+    if error:
+        return render_template("auth.html", mode="login", values=request.form, error=error), 401
+
     with write_transaction() as connection:
+        if login_candidate(connection, email) != candidate:
+            abort(403)
         # Consume the form session once. Concurrent requests cannot reuse it to log in.
         consumed = connection.execute(
             "DELETE FROM sessions WHERE token_hash = ? AND user_id IS NULL AND expires_at > ?",
@@ -88,7 +127,11 @@ def login():
         if changed.rowcount != 1:
             abort(403)
         g.new_session = issue_session(connection, candidate["id"])
-    return redirect(url_for("dashboard"), code=303)
+        connection.execute(
+            "INSERT INTO login_context(token_hash, portal, login_role) VALUES (?, ?, ?)",
+            (digest(g.new_session[0]), portal, candidate["role"]),
+        )
+    return redirect(url_for("users.index" if portal == "admin" else "dashboard"), code=303)
 
 
 @bp.post("/logout")

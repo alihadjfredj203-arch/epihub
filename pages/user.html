@@ -6,15 +6,41 @@
     <h1>{{ account.first_name }} {{ account.last_name }}</h1>
     <dl>
         <dt>{{ tr('Email') }}</dt><dd>{{ account.email }}</dd>
+        <dt>{{ tr('Student ID') }}</dt><dd>{{ account.masked_id or tr('No ID' if account.approved or account.role == 'SUPER_ADMIN' else 'Pending') }}</dd>
+        <dt>{{ tr('Role') }}</dt><dd>{{ tr(account.role) }}</dd>
+        <dt>{{ tr('Status') }}</dt><dd>{{ tr(account.status) }}</dd>
         <dt>{{ tr('Created (UTC)') }}</dt><dd>{{ account.created_at }}</dd>
         <dt>{{ tr('Updated (UTC)') }}</dt><dd>{{ account.updated_at }}</dd>
         <dt>{{ tr('Last login (UTC)') }}</dt><dd>{{ account.last_login or tr('Never') }}</dd>
     </dl>
+    {% if account.role == 'USER' %}
+    <form class="account-form" method="post" action="{{ url_for('users.access', user_id=account.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <fieldset class="access-choice">
+            <legend>{{ tr('Login access') }}</legend>
+            <label><input type="radio" name="id_mode" value="id" required>{{ tr('Require ID') }}</label>
+            <label><input type="radio" name="id_mode" value="none" required>{{ tr('No ID') }}</label>
+        </fieldset>
+        <div class="access-hint">
+            <p class="id-initial">{{ tr('Choose how this user can log in.') }}</p>
+            <p class="id-none">{{ tr('This user will only need their email and password.') }}</p>
+            <label class="id-required">{{ tr('Student ID') }}<input name="student_id" type="password" autocomplete="off" minlength="4" maxlength="64"></label>
+        </div>
+        <button>{{ tr('Approve access') }}</button>
+    </form>
+    {% if account.approved %}
+    <form method="post" action="{{ url_for('users.access', user_id=account.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="button-outline" name="id_mode" value="pending">{{ tr('Revoke access') }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if g.user.role == 'SUPER_ADMIN' and account.role != 'SUPER_ADMIN' %}
     <form class="account-form" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>{{ tr('Role') }}
             <select name="role">
-                {% for role in roles %}
+                {% for role in (['USER', 'ADMIN'] if account.role == 'ADMIN' else ['USER']) %}
                     <option value="{{ role }}"{% if account.role == role %} selected{% endif %}>{{ tr(role) }}</option>
                 {% endfor %}
             </select>
@@ -28,5 +54,6 @@
         </label>
         <button type="submit">{{ tr('Save changes') }}</button>
     </form>
+    {% endif %}
 </section>
 {% endblock %}

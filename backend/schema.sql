@@ -53,6 +53,24 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS login_access (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    id_hash TEXT,
+    masked_id TEXT,
+    CHECK ((id_hash IS NULL AND masked_id IS NULL) OR
+           (id_hash IS NOT NULL AND masked_id IS NOT NULL AND id_hash LIKE '$argon2id$%'))
+);
+
+CREATE TABLE IF NOT EXISTS login_context (
+    token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    portal TEXT NOT NULL CHECK (portal IN ('user','admin')),
+    login_role TEXT NOT NULL CHECK (login_role IN ('USER','ADMIN','SUPER_ADMIN'))
+);
+
+-- Sessions from before the approval requirement have no verified login context.
+DELETE FROM sessions WHERE user_id IS NOT NULL AND NOT EXISTS
+    (SELECT 1 FROM login_context c WHERE c.token_hash = sessions.token_hash);
+
 CREATE TABLE IF NOT EXISTS password_resets (
     session_hash TEXT PRIMARY KEY NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
     email TEXT NOT NULL,

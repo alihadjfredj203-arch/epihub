@@ -561,3 +561,20 @@ html:has(#documentReader[open]){overflow:hidden}
     .mobile-brand{font-size:.8rem}
     .app-topbar .icon-button,.app-search,.language-menu summary{min-width:38px;width:38px}
 }
+
+.access-choice{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;min-width:0;padding:0;margin:0;border:0}
+.access-choice legend{font-weight:650;font-size:.875rem;margin-bottom:.4rem}
+.access-choice label{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;padding:.55rem;border-radius:var(--small-radius);border:1px solid var(--line);background:var(--soft)}
+.access-choice input{position:absolute;opacity:0;width:1px;height:1px}
+.access-choice label:has(:checked){color:var(--accent);background:var(--tint);border-color:var(--accent)}
+.access-choice label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.access-hint{font-size:.83rem;color:var(--muted)}
+.access-hint label{margin-bottom:.4rem}
+.access-choice:has(:checked)+.access-hint .id-initial,
+.access-choice:not(:has([value="id"]:checked))+.access-hint .id-required,
+.access-choice:not(:has([value="none"]:checked))+.access-hint .id-none{display:none}
+.admin-appoint{padding:1rem;margin-block:1rem;background:var(--soft);border:1px solid var(--line);border-radius:var(--small-radius)}
+.admin-appoint summary{color:var(--accent);font-weight:700;cursor:pointer}
+.admin-appoint p{font-size:.875rem;margin-top:.6rem}
+.admin-appoint .account-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));align-items:end}
+.access-badge{display:inline-block;white-space:nowrap;background:var(--tint);color:var(--accent);border-radius:.45rem;padding:.25rem .5rem;font-weight:650;font-size:.8rem}

@@ -24,7 +24,7 @@
             {% endfor %}
         </nav>
         <nav class="sidebar-bottom" aria-label="{{ tr('Account shortcuts') }}">
-            {% if g.user.role == 'SUPER_ADMIN' %}
+            {% if g.user.portal == 'admin' and g.user.role in ('SUPER_ADMIN', 'ADMIN') %}
                 <a href="{{ url_for('users.index') }}" aria-label="{{ tr('Manage users') }}" {% if request.endpoint in ['users.index', 'users.detail'] %}aria-current="page"{% endif %}>{{ icon('settings') }}<span>{{ tr('Manage users') }}</span></a>
             {% endif %}
             <a href="{{ url_for('users.profile') }}" aria-label="{{ tr('My profile') }}" {% if request.endpoint == 'users.profile' %}aria-current="page"{% endif %}>{{ icon('user') }}<span>{{ tr('My profile') }}</span></a>

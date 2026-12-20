@@ -185,3 +185,15 @@ for (const form of document.querySelectorAll('form[enctype="multipart/form-data"
         if (event.persisted) location.reload();
     });
 }
+
+for (const field of document.querySelectorAll(".access-hint [name=student_id]")) {
+    const form = field.form;
+    function syncStudentId() {
+        field.required = form.elements.id_mode.value === "id";
+        field.disabled = !field.required;
+        if (field.disabled) field.value = "";
+    }
+    form.addEventListener("change", syncStudentId);
+    window.addEventListener("pageshow", syncStudentId);
+    syncStudentId();
+}

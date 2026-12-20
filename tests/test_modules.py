@@ -41,7 +41,9 @@ class ModuleTests(unittest.TestCase):
                              first_name=name.title(), last_name="Student", email=email,
                              phone_number=phone, password=PASSWORD)
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(self.post(client, "/login", self.token(client, "/login"),
+        with self.app.app_context(), db() as connection:
+            connection.execute("INSERT INTO login_access(user_id) SELECT id FROM users WHERE email = ?", (email,))
+        self.assertEqual(self.post(client, "/login", self.token(client, "/login"), portal="user", id_mode="none",
                                    email=email, password=PASSWORD).status_code, 303)
         return client
 
