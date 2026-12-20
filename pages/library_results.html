@@ -1,0 +1,62 @@
+{% from "icons.html" import icon %}
+{% set scope = 'mine' if library.mine else none %}
+{% macro page_url(page) -%}
+{{ url_for('dashboard', scope=scope, resource_q=library.query, category=library.kind, resource_page=page, _anchor='library') }}
+{%- endmacro %}
+{% if library.rows %}
+<p class="catalogue-count" role="status">{{ library.total }} {{ tr('document' if library.total == 1 else 'documents') }}</p>
+<ul class="resource-list" id="documentList">
+    {% for resource in library.rows %}
+    {% set download = url_for('resources.download', resource_id=resource.id) %}
+    <li class="resource-card panel">
+        <div class="resource-heading">
+            <span class="document-icon" data-format="{{ resource.extension }}">{{ resource.extension|upper }}</span>
+            <div><small>{{ tr(resource.kind) }}</small><strong>{{ resource.subject }}</strong></div>
+        </div>
+        <h3>{{ resource.title }}</h3>
+        <p class="document-author">{{ icon('user') }} {{ resource.first_name }} {{ resource.last_name }}</p>
+        <small>{{ resource.created_at[:10] }} · {{ resource.size|filesizeformat(true) }}
+            {% if library.mine %} · {{ tr('Published' if resource.shared else 'Private') }}{% endif %}
+        </small>
+        <div class="actions">
+            {% if resource.extension in ('pdf','jpg','jpeg','png','webp','txt','md','csv','tex') %}
+            <a href="{{ download }}" data-preview="{{ resource.extension }}" class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
+            {% endif %}
+            <a href="{{ download }}" class="button" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ icon('download') }} {{ tr('Download') }}</a>
+        </div>
+        {% if resource.owner_id == g.user.id %}
+        <div class="document-management">
+            <form action="{{ url_for('resources.visibility', resource_id=resource.id) }}" method="post"
+                  data-confirm="{{ tr('Make this document private?' if resource.shared else 'Publish this file and your name to all signed-in users?') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="visibility" value="{{ 'private' if resource.shared else 'shared' }}">
+                <button class="button-plain">{{ tr('Make private' if resource.shared else 'Publish') }}</button>
+            </form>
+            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="{{ tr('Permanently remove this document?') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="button-plain">{{ tr('Remove') }}</button>
+            </form>
+        </div>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% if library.pages > 1 %}
+<nav class="catalogue-pages" aria-label="{{ tr('Document pages') }}">
+    {% if library.page > 1 %}<a class="button button-outline" href="{{ page_url(library.page - 1) }}">{{ tr('Previous') }}</a>{% endif %}
+    <span>{{ library.page }} / {{ library.pages }}</span>
+    {% if library.page < library.pages %}<a class="button button-outline" href="{{ page_url(library.page + 1) }}">{{ tr('Next') }}</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="panel catalogue-empty" role="status">
+    <span class="tile-icon">{{ icon('book') }}</span>
+    {% if library.kind or library.query %}
+    <h3>{{ tr('No matching documents.') }}</h3>
+    <a href="{{ url_for('dashboard', scope=scope, _anchor='library') }}">{{ tr('Reset filters') }}</a>
+    {% else %}
+    <h3>{{ tr('No documents yet' if library.mine else 'Be the first to publish a document') }}</h3>
+    <p class="muted">{{ tr('Your private and published documents will appear here.' if library.mine else 'Share course materials, study guides and projects with other students.') }}</p>
+    {% endif %}
+</div>
+{% endif %}

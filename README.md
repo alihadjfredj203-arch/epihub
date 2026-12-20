@@ -52,7 +52,7 @@ An email address stays reserved for the first account that uses it. That account
 ## Student tools
 
 - Use the day, week and month controls to plan your classes and exams. The dashboard shows the next four scheduled events.
-- PDFs are private to the uploader and stored in SQLite. The library supports up to 100 files, 8 MB per file and 64 MB total per account.
+- The academic library has a shared catalogue and a personal document list. Signed-in users can publish, search and download course materials. Existing PDFs stay private until the owner publishes them. Owners can make a document private or delete it. The catalogue supports PDF, Office, OpenDocument, text, RTF and common image formats. PDFs, images and text have browser previews. Files are stored in SQLite with limits of 100 files, 8 MB per file and 64 MB total per account.
 - Publish an item before proposing an exchange. Accepting an offer closes both listings and competing proposals in one transaction. Students can opt in to sharing a selected contact detail with the other participant. Both must consent before contact details appear. Consent can be withdrawn from the sent or received view.
 - Notifications cover uploads, exchange activity and campus announcements. To deliver an actual announcement to active accounts, the server operator can run `python -m flask --app backend publish-announcement "Your announcement"` using the virtual environment.
 - Use Ctrl+K to find pages, library materials or marketplace listings. The theme toggle saves your preference on this browser.
@@ -93,7 +93,7 @@ The Windows setup script downloads the checksum-pinned Tesseract 5.2.0 NuGet arc
 | `backend/auth.py`, `backend/security.py` | Handle registration, login, logout, session and CSRF checks, role checks, and login limits. |
 | `backend/users.py` | Handles profile editing, password changes, and super administrator account management. |
 | `backend/exchange.py` | Publishes listings and handles proposals, contact consent and exchanges. |
-| `backend/resources.py`, `backend/notifications.py` | Manage private PDFs, unread activity, and campus announcements. |
+| `backend/resources.py`, `backend/notifications.py` | Manage the document catalogue, private files, unread activity, and campus announcements. |
 | `pages/public_shell.html`, `pages/app_shell.html` | Provide the public navigation and signed-in layout. |
 | `backend/bootstrap.py` | Implements the interactive first super administrator command. |
 | `pages/`, `css/`, `js/` | Store templates, styles, and the existing student features. |

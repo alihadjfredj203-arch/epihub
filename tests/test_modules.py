@@ -5,6 +5,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 from uuid import uuid4
+from zipfile import ZipFile
 import json
 from pathlib import Path
 
@@ -537,6 +538,75 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(self.post(bruno, "/marketplace/withdraw", listing=target).status_code, 404)
         self.assertEqual(self.post(alice, "/marketplace/withdraw", listing=target).status_code, 303)
         self.assertNotIn(b"Notebook", bruno.get(MARKET).data)
+
+    def test_shared_catalogue(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        data = dict(title="Physics handbook", subject="Mechanics", kind="Study guide", visibility="shared")
+        content = b"Chapter 1"
+        self.assertEqual(self.post(alice, "/resources", **data, file=(io.BytesIO(content), "notes.txt")).status_code, 303)
+        with self.app.app_context():
+            resource_id = db().execute("SELECT id FROM academic_resources").fetchone()[0]
+        url = f"/resources/{resource_id}"
+        catalogue = bob.get("/resources?resource_q=ALICE&category=Study+guide").data
+        self.assertIn(b"Physics handbook", catalogue)
+        self.assertIn(b"Alice Student", catalogue)
+        self.assertNotIn(b"alice@example.com", catalogue)
+        self.assertNotIn(b"Make private", catalogue)
+        self.assertNotIn(b"Physics handbook", bob.get("/resources?scope=mine").data)
+        self.assertNotIn(b"Physics handbook", bob.get("/resources?category=Project").data)
+        self.assertEqual(bob.get(url).data, content)
+        self.assertNotEqual(self.app.test_client().get(url).status_code, 200)
+        self.assertEqual(self.post(bob, url + "/delete").status_code, 404)
+        self.assertEqual(self.post(bob, url + "/visibility", visibility="private").status_code, 404)
+        self.assertEqual(alice.post(url + "/visibility", data={"visibility": "private"}).status_code, 403)
+        self.assertEqual(self.post(alice, url + "/visibility", visibility="private").status_code, 303)
+        self.assertEqual(bob.get(url).status_code, 404)
+        self.assertNotIn(b"Physics handbook", bob.get("/resources").data)
+        self.assertIn(b"Physics handbook", alice.get("/resources?scope=mine").data)
+        self.assertEqual(self.post(alice, url + "/visibility", visibility="shared").status_code, 303)
+        self.assertEqual(bob.get(url).data, content)
+        self.assertEqual(self.post(alice, url + "/delete").status_code, 303)
+        self.assertEqual(bob.get(url).status_code, 404)
+
+    def test_catalogue_formats_and_pagination(self):
+        client = self.student("alice")
+
+        def upload(name, content):
+            return self.post(client, "/resources", title=name, kind="Other", subject="Theory",
+                             visibility="shared", file=(io.BytesIO(content), name)).status_code
+
+        for name in ("fake.docx", "fake.png", "script.html", "installer.exe"):
+            self.assertEqual(upload(name, b"invalid"), 400)
+        for ext, part in [("pptx", "ppt/presentation.xml"), ("docx", "word/document.xml"), ("xlsx", "xl/workbook.xml")]:
+            buffer = io.BytesIO()
+            with ZipFile(buffer, "w") as package:
+                package.writestr("[Content_Types].xml", "<Types/>")
+                package.writestr(part, "<example/>")
+            self.assertEqual(upload("sample." + ext, buffer.getvalue()), 303)
+        image = io.BytesIO()
+        Image.new("RGB", (12, 12)).save(image, "PNG")
+        self.assertEqual(upload("figure.png", image.getvalue()), 303)
+        for i in range(10):
+            self.assertEqual(upload(f"file-{i}.md", b"## Study notes"), 303)
+        self.assertNotIn(b"sample.pptx", client.get("/resources").data)
+        self.assertIn(b"sample.pptx", client.get("/resources?resource_page=2").data)
+        self.assertIn(b"sample.pptx", client.get("/resources?resource_q=pptx").data)
+
+    def test_private_pdf_upgrade(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        with self.app.app_context():
+            with db() as connection:
+                connection.execute("DROP TABLE academic_resources")
+                connection.execute("""CREATE TABLE academic_resources AS SELECT 42 AS id, id AS owner_id,
+                    'Private handout' AS title, 'Math' AS subject, 'Course' AS kind,
+                    ? AS content, CURRENT_TIMESTAMP AS created_at FROM users WHERE email=?""",
+                    (b"%PDF-1.4\n%%EOF", "alice@example.com"))
+            init_db()
+            init_db()
+        self.assertIn(b"Private handout", alice.get("/resources?scope=mine").data)
+        self.assertNotIn(b"Private handout", bob.get("/resources").data)
+        self.assertEqual(bob.get("/resources/42").status_code, 404)
+        self.assertEqual(alice.get("/resources/42").data, b"%PDF-1.4\n%%EOF")
 
     def test_private_resources_and_notification_read_state(self):
         alice = self.student("alice")

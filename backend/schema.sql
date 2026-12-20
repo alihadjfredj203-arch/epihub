@@ -200,17 +200,22 @@ CREATE TABLE IF NOT EXISTS feed_limits (
 );
 CREATE TABLE IF NOT EXISTS feed_setup (key TEXT PRIMARY KEY);
 
+-- Library schema
 CREATE TABLE IF NOT EXISTS academic_resources (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_id INTEGER NOT NULL REFERENCES users(id),
     title TEXT NOT NULL,
     subject TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('Course', 'Tutorial', 'Exam', 'Correction')),
+    kind TEXT NOT NULL CHECK (kind IN ('Course', 'Tutorial', 'Exam', 'Correction', 'Study guide', 'Project', 'Other')),
+    extension TEXT NOT NULL DEFAULT 'pdf',
+    shared INTEGER NOT NULL DEFAULT 0 CHECK(shared IN (0,1)),
     content BLOB NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS academic_resources_owner ON academic_resources(owner_id, id DESC);
+CREATE INDEX IF NOT EXISTS academic_resources_shared ON academic_resources(shared, id DESC);
+-- End library schema
 
 CREATE TABLE IF NOT EXISTS timetable_imports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

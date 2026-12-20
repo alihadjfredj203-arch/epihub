@@ -26,7 +26,7 @@
     <div class="service-grid dashboard-services">
         <a class="service-card" href="#wallet"><span class="tile-icon">{{ icon('wallet') }}</span><h2>{{ tr('Campus wallet') }}</h2><p id="walletPreview">{{ tr('View your balance and activity') }}</p></a>
         <a class="service-card" href="#schedule"><span class="tile-icon">{{ icon('calendar') }}</span><h2>{{ tr('Schedule') }}</h2><p id="schedulePreview">{{ tr('Plan your week') }}</p></a>
-        <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>{{ tr('Academic library') }}</h2><p>{{ resources | length }} {{ tr('saved resource' if resources | length == 1 else 'saved resources') }}</p></a>
+        <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>{{ tr('Academic library') }}</h2><p>{{ library.own_count }} {{ tr('saved resource' if library.own_count == 1 else 'saved resources') }}</p></a>
         <a class="service-card" href="{{ url_for('marketplace') }}"><span class="tile-icon">{{ icon('exchange') }}</span><h2>{{ tr('Marketplace') }}</h2><p>{{ exchange_count }} {{ tr('pending proposal received' if exchange_count == 1 else 'pending proposals received') }}</p></a>
     </div>
     <div class="dashboard-grid">
@@ -250,44 +250,7 @@
         </article>
     </section>
 
-    <section class="workspace-section" id="library">
-        <div class="section-head"><div><p class="eyebrow">{{ tr('Course materials') }}</p><h2>{{ tr('Academic library') }}</h2></div></div>
-        {% set resource_message = {'added': 'PDF added to your library.', 'deleted': 'PDF removed from your library.'}.get(request.args.get('resource')) %}
-        {% if resource_message %}<p class="notice" role="status">{{ tr(resource_message) }}</p>{% endif %}
-        <div class="dashboard-grid library-grid">
-            <div class="panel">
-                <div class="section-head"><h3>{{ tr('Recent resources') }}</h3></div>
-                <div class="field-grid library-filters">
-                    <label>{{ tr('Search resources') }}<input type="search" id="searchDocument" placeholder="{{ tr('Title or subject') }}"></label>
-                    <label>{{ tr('Category') }}<select id="filterDocument"><option value="">{{ tr('All categories') }}</option>{% for kind in kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>
-                </div>
-                <ul class="resource-list" id="documentList">
-                    {% for resource in resources %}
-                    <li class="resource-card" data-resource data-kind="{{ tr(resource.kind) }}" data-keywords="{{ resource.title }} {{ resource.subject }}">
-                        <span class="file-badge">PDF</span>
-                        <div><strong>{{ resource.title }}</strong><small>{{ resource.subject }} · {{ tr(resource.kind) }}</small></div>
-                        <div class="actions">
-                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" data-preview class="button button-outline" aria-label="{{ tr('Preview') }} {{ resource.title }}">{{ tr('View') }}</a>
-                            <a href="{{ url_for('resources.download', resource_id=resource.id) }}" class="button button-outline" aria-label="{{ tr('Download') }} {{ resource.title }}">{{ tr('Download') }}</a>
-                            <form action="{{ url_for('resources.delete', resource_id=resource.id) }}" method="post" data-confirm="{{ tr('Remove this PDF from your library?') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-plain" aria-label="{{ tr('Remove') }} {{ resource.title }}">{{ tr('Remove') }}</button></form>
-                        </div>
-                    </li>
-                    {% endfor %}
-                </ul>
-                <p class="empty-state" id="libraryEmpty" {% if resources %}hidden{% endif %}>{% if resources %}{{ tr('No matching documents.') }}{% else %}{{ tr('No PDFs saved yet.') }}{% endif %}</p>
-                <p role="status" id="libraryStatus" hidden></p>
-            </div>
-            <form class="panel module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
-                <h3>{{ tr('Add a PDF') }}</h3><p class="muted">{{ tr('Your uploaded PDFs are private to your account.') }}</p>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label>{{ tr('Title') }}<input name="title" id="documentTitle" maxlength="100" required></label>
-                <label>{{ tr('Subject') }}<input name="subject" id="documentSubject" maxlength="80" required></label>
-                <label>{{ tr('Category') }}<select name="kind" id="documentType">{% for kind in kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>
-                <label>{{ tr('PDF file') }}<input type="file" name="file" id="documentFile" accept=".pdf,application/pdf" required><small>{{ tr('Up to 8 MB.') }}</small></label>
-                <button id="uploadDocument" type="submit">{{ tr('Add to library') }}</button>
-            </form>
-        </div>
-    </section>
+    {% include "library.html" %}
     <section class="panel legacy-panel" id="legacyPanel" hidden>
         <h2>{{ tr('Recover earlier browser data') }}</h2>
         <p>{{ tr('This browser has wallet or calendar records from before EPIHUB accounts had separate storage. Import them only if they belong to you.') }}</p>
@@ -296,7 +259,8 @@
     </section>
     <noscript><p class="notice">{{ tr('Enable JavaScript to use the personal wallet and schedule.') }}</p></noscript>
 </div>
-<script src="{{ url_for('js', filename='script.js', v='2') }}" defer></script>
+<script src="{{ url_for('js', filename='script.js', v='3') }}" defer></script>
+<script src="{{ url_for('js', filename='library.js') }}" defer></script>
 <script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>
 <script src="{{ url_for('js', filename='payments.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='timetable.js', v='2') }}" defer></script>

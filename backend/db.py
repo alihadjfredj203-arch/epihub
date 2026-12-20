@@ -28,7 +28,27 @@ def close_db(_error=None):
 def init_db():
     connection = db()
     connection.execute("PRAGMA journal_mode = WAL")
-    connection.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+    before, library = schema.split("-- Library schema")
+    library, after = library.split("-- End library schema")
+    connection.executescript(before)
+    # Rebuild the old PDF-only table atomically. Existing uploads default to private.
+    with write_transaction() as connection:
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(academic_resources)")}
+        upgrade = columns and "shared" not in columns
+        if upgrade:
+            connection.execute("ALTER TABLE academic_resources RENAME TO private_pdfs")
+            connection.execute("DROP INDEX IF EXISTS academic_resources_owner")
+        for statement in library.split(";"):
+            if statement.strip():
+                connection.execute(statement)
+        if upgrade:
+            connection.execute(
+                """INSERT INTO academic_resources(id, owner_id, title, subject, kind, content, created_at)
+                   SELECT id, owner_id, title, subject, kind, content, created_at FROM private_pdfs"""
+            )
+            connection.execute("DROP TABLE private_pdfs")
+    connection.executescript(after)
     # Upgrade the original single-card layout once, without changing wallet records.
     with write_transaction() as connection:
         if connection.execute("PRAGMA table_info(wallet_virtual_cards)").fetchone():

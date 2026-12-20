@@ -1,0 +1,53 @@
+<section class="workspace-section" id="library">
+    <div class="section-head">
+        <div><p class="eyebrow">{{ tr('Student catalogue') }}</p><h2>{{ tr('Academic library') }}</h2></div>
+        <button type="button" id="openUpload" aria-haspopup="dialog">{{ icon('upload') }} {{ tr('Add document') }}</button>
+    </div>
+    {% set message = {'published':'Document published in the catalogue.', 'added':'Document saved privately.',
+                      'private':'Document made private.', 'deleted':'Document removed.'}.get(request.args.get('resource')) %}
+    {% if message %}<p class="notice" role="status">{{ tr(message) }}</p>{% endif %}
+    <nav class="catalogue-tabs" aria-label="{{ tr('Academic library') }}">
+        <a href="{{ url_for('dashboard', _anchor='library') }}" {% if not library.mine %}aria-current="page"{% endif %}>{{ tr('Shared catalogue') }}</a>
+        <a href="{{ url_for('dashboard', scope='mine', _anchor='library') }}" {% if library.mine %}aria-current="page"{% endif %}>{{ tr('My documents') }} ({{ library.own_count }})</a>
+    </nav>
+    <form class="library-filters" action="{{ url_for('dashboard', _anchor='library') }}" method="get" id="libraryFilters" data-results="{{ url_for('resources.results') }}">
+        {% if library.mine %}<input type="hidden" name="scope" value="mine">{% endif %}
+        <label><span class="sr-only">{{ tr('Search resources') }}</span>
+            <input type="search" id="searchDocument" name="resource_q" value="{{ library.query }}" maxlength="100" placeholder="{{ tr('Search by title, subject, author or format') }}">
+        </label>
+        <label><span class="sr-only">{{ tr('Category') }}</span>
+            <select name="category" id="filterDocument">
+                <option value="">{{ tr('All categories') }}</option>
+                {% for kind in library.kinds %}<option value="{{ kind }}" {% if library.kind == kind %}selected{% endif %}>{{ tr(kind) }}</option>{% endfor %}
+            </select>
+        </label>
+        <button type="submit" class="button-outline">{{ icon('search') }} {{ tr('Search') }}</button>
+    </form>
+    <p role="status" id="libraryStatus" hidden></p>
+    <div id="catalogueResults">{% include "library_results.html" %}</div>
+    <dialog class="search-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
+        <form class="module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
+            <h3 id="uploadTitle">{{ tr('Add document') }}</h3>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>{{ tr('Title') }}<input name="title" maxlength="100" required></label>
+            <div class="field-grid">
+                <label>{{ tr('Subject') }}<input name="subject" maxlength="80" required></label>
+                <label>{{ tr('Category') }}<select name="kind">{% for kind in library.kinds %}<option value="{{ kind }}">{{ tr(kind) }}</option>{% endfor %}</select></label>
+            </div>
+            <label>{{ tr('Document') }}<input type="file" name="file" id="documentFile" accept=".{{ library.formats | join(',.') }}" required>
+                <small>{{ tr('Up to 8 MB.') }} {{ library.formats | join(', ') | upper }}</small>
+            </label>
+            <label>{{ tr('Visibility') }}
+                <select name="visibility" id="documentVisibility">
+                    <option value="shared">{{ tr('Shared catalogue') }}</option>
+                    <option value="private">{{ tr('Only me') }}</option>
+                </select>
+            </label>
+            <p class="muted" id="sharingNotice">{{ tr('All signed-in users will see your name and can download this file. Share only materials you have permission to distribute.') }}</p>
+            <div class="actions">
+                <button type="button" id="cancelUpload" class="button-outline">{{ tr('Cancel') }}</button>
+                <button id="uploadDocument" type="submit">{{ tr('Publish document') }}</button>
+            </div>
+        </form>
+    </dialog>
+</section>

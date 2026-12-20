@@ -758,43 +758,5 @@ if (!readJSON("epihub.legacyImported", false) && (legacy.events.length || legacy
     });
 }
 
-const resourceSearch = element("searchDocument");
-const resourceFilter = element("filterDocument");
-resourceSearch.value = new URLSearchParams(location.search).get("resource_q") || "";
-function updateResources() {
-    const query = resourceSearch.value.trim().toLowerCase();
-    const kind = resourceFilter.value;
-    let visible = 0;
-    for (const resource of document.querySelectorAll("[data-resource]")) {
-        resource.hidden = !resource.dataset.keywords.toLowerCase().includes(query) || (kind && resource.dataset.kind !== kind);
-        if (!resource.hidden) visible++;
-    }
-    element("libraryEmpty").hidden = visible !== 0;
-}
-resourceSearch.addEventListener("input", updateResources);
-resourceFilter.addEventListener("change", updateResources);
-
-for (const preview of document.querySelectorAll("[data-preview]")) {
-    preview.addEventListener("click", async event => {
-        const tab = window.open("about:blank", "_blank");
-        if (!tab) return;
-        event.preventDefault();
-        tab.opener = null;
-        tab.document.body.textContent = tr("Loading PDF…");
-        const feedback = element("libraryStatus");
-        try {
-            const response = await fetch(preview.href);
-            if (!response.ok || response.headers.get("Content-Type") !== "application/pdf") throw new Error(tr("PDF unavailable"));
-            const documentUrl = URL.createObjectURL(await response.blob());
-            tab.location.replace(documentUrl);
-            window.setTimeout(() => URL.revokeObjectURL(documentUrl), 120_000);
-        } catch {
-            tab.close();
-            feedback.hidden = false;
-            feedback.textContent = tr("The PDF could not be opened. Try downloading it instead.");
-        }
-    });
-}
 updateCalendar();
 initializeWallet();
-updateResources();

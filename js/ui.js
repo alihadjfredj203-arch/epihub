@@ -171,11 +171,10 @@ if (searchDialog) {
     });
 }
 
-for (const form of document.querySelectorAll("form[data-confirm]")) {
-    form.addEventListener("submit", event => {
-        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
-    });
-}
+document.addEventListener("submit", event => {
+    const message = event.target.dataset.confirm;
+    if (message && !window.confirm(message)) event.preventDefault();
+});
 for (const form of document.querySelectorAll('form[enctype="multipart/form-data"]')) {
     form.addEventListener("submit", () => {
         const button = form.querySelector('[type="submit"]');
