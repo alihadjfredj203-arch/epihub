@@ -285,7 +285,12 @@ class ModuleTests(unittest.TestCase):
             fields.update(revision=i + 1, balance=i * 500000)
             self.assertEqual(self.post(alice, url, **fields).status_code, 204)
             self.assertEqual(self.post(alice, url, **fields).status_code, 409)
-        self.assertEqual(alice.get(history).get_json()["summary"]["recharges"], 1500000)
+        with self.app.app_context():
+            with db() as connection:
+                connection.execute("UPDATE wallet_transactions SET description = ? WHERE id = 1", ("Virtual card top-up",))
+        result = alice.get(history).get_json()
+        self.assertEqual(result["summary"]["recharges"], 1500000)
+        self.assertEqual([row["description"] for row in result["transactions"]], ["Card top-up"] * 3)
         self.assertEqual(self.post(alice, history + "/clear", confirm="delete", count=3).status_code, 204)
         self.assertEqual(alice.get(url).get_json()["card"], dict(card, revision=4))
         today.return_value = date(2028, 2, 1)

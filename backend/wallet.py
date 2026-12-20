@@ -93,9 +93,11 @@ def history():
         pages = (count + PAGE_SIZE - 1) // PAGE_SIZE
         page = max(1, min(page, pages))
         rows = connection.execute(
-            f"""SELECT description, amount_millimes, recorded_on FROM wallet_transactions
+            f"""SELECT CASE WHEN request_id IS NULL AND amount_millimes > 0 AND description = ?
+                            THEN ? ELSE description END AS description,
+                       amount_millimes, recorded_on FROM wallet_transactions
                 WHERE {where} ORDER BY recorded_on DESC, id DESC LIMIT ? OFFSET ?""",
-            [*params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+            ["Virtual card top-up", "Card top-up", *params, PAGE_SIZE, (page - 1) * PAGE_SIZE],
         ).fetchall()
     return dict(summary=totals, max_millimes=maximum, transactions=[dict(row) for row in rows], total=count,
                 page=page, pages=pages, page_size=PAGE_SIZE)
@@ -217,7 +219,7 @@ def demo_recharge():
         connection.execute("UPDATE wallet_virtual_cards SET revision = revision + 1 WHERE user_id = ?", (user_id,))
         connection.execute(
             """INSERT INTO wallet_transactions (user_id, description, amount_millimes, recorded_on)
-               VALUES (?, ?, ?, ?)""", (user_id, "Virtual card top-up", amount, day),
+               VALUES (?, ?, ?, ?)""", (user_id, "Card top-up", amount, day),
         )
     return "", 204
 
