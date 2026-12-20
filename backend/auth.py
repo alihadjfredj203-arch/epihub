@@ -133,7 +133,7 @@ def login():
             "INSERT INTO login_context(token_hash, portal, login_role) VALUES (?, ?, ?)",
             (digest(g.new_session[0]), portal, candidate["role"]),
         )
-    return redirect(url_for("users.index" if portal == "admin" else "dashboard"), code=303)
+    return redirect(url_for("users.center" if portal == "admin" else "dashboard"), code=303)
 
 
 @bp.post("/logout")

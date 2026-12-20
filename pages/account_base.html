@@ -1,1 +1,1 @@
-{% extends "app_shell.html" if g.user else "public_shell.html" %}
+{% extends "admin_shell.html" if g.user and g.user.portal == 'admin' else "app_shell.html" if g.user else "public_shell.html" %}

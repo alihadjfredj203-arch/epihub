@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS login_access (
            (id_hash IS NOT NULL AND masked_id IS NOT NULL AND id_hash LIKE '$argon2id$%'))
 );
 
+CREATE TABLE IF NOT EXISTS no_id_approvers (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS login_context (
     token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
     portal TEXT NOT NULL CHECK (portal IN ('user','admin')),

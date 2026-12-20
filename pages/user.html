@@ -3,7 +3,7 @@
 {% block content %}
 <section class="account-card">
     <p><a href="{{ url_for('users.index') }}">{{ tr('Back to users') }}</a></p>
-    <h1>{{ account.first_name }} {{ account.last_name }}</h1>
+    <h2>{{ account.first_name }} {{ account.last_name }}</h2>
     <dl>
         <dt>{{ tr('Email') }}</dt><dd>{{ account.email }}</dd>
         <dt>{{ tr('Student ID') }}</dt><dd>{{ account.masked_id or tr('No ID' if account.approved or account.role == 'SUPER_ADMIN' else 'Pending') }}</dd>
@@ -16,10 +16,12 @@
     {% if account.role == 'USER' %}
     <form class="account-form" method="post" action="{{ url_for('users.access', user_id=account.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <fieldset class="access-choice">
+        <fieldset class="access-choice" id="access">
             <legend>{{ tr('Login access') }}</legend>
-            <label><input type="radio" name="id_mode" value="id" required>{{ tr('Require ID') }}</label>
+            <label><input type="radio" name="id_mode" value="id" required {% if not can_approve or request.args.get('mode') == 'id' %}checked{% endif %}>{{ tr('Require ID') }}</label>
+            {% if can_approve %}
             <label><input type="radio" name="id_mode" value="none" required>{{ tr('No ID') }}</label>
+            {% endif %}
         </fieldset>
         <div class="access-hint">
             <p class="id-initial">{{ tr('Choose how this user can log in.') }}</p>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block body %}
+<header class="admin-bar">
+    <div class="public-width">
+        <a class="admin-brand" href="{{ url_for('users.center') }}">
+            <img src="{{ url_for('assets', filename='branding/epihub-icon.svg') }}" alt="">
+            <span>EPIHUB<small>{{ tr('Admin center') }}</small></span>
+        </a>
+        <div class="topbar-actions">
+            {% include "language.html" %}
+            <button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="{{ tr('Switch theme') }}">{{ icon('moon') }}</button>
+            <a class="icon-button" href="{{ url_for('users.profile') }}" aria-label="{{ tr('My profile') }}" title="{{ tr('My profile') }}">{{ icon('user') }}</a>
+            <form action="{{ url_for('auth.logout') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="button-outline" aria-label="{{ tr('Log out') }}">{{ icon('logout') }}<span>{{ tr('Log out') }}</span></button>
+            </form>
+        </div>
+    </div>
+</header>
+<main class="public-width admin-main" id="main-content">
+    <p class="eyebrow">{{ tr(g.user.role) }} · {{ g.user.first_name }} {{ g.user.last_name }}</p>
+    <h1>{{ tr('Admin center') }}</h1>
+    <nav class="admin-tabs" aria-label="{{ tr('Admin center') }}">
+        {% for key, label, href, symbol in [
+            ('pending','Pending approvals',url_for('users.center'),'bell'),
+            ('all','All users',url_for('users.index'),'user'),
+            ('admins','Administrators',url_for('users.index',view='admins'),'settings')] %}
+        <a href="{{ href }}" {% if view == key %}aria-current="page"{% endif %}>
+            {{ icon(symbol) }} <span>{{ tr(label) }}</span>
+            {% if counts is defined %}<strong>{{ counts.total if key == 'all' else counts[key] }}</strong>{% endif %}
+        </a>
+        {% endfor %}
+    </nav>
+    {% block content %}{% endblock %}
+</main>
+{% endblock %}

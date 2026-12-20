@@ -85,6 +85,7 @@ class AccountTests(unittest.TestCase):
         dashboard = self.client.get(DASHBOARD)
         self.assertIn(b"Sam River", dashboard.data)
         self.assertNotIn(b"123456789", dashboard.data)
+        self.assertEqual(self.client.get("/admin").status_code, 403)
         self.assertEqual(dashboard.headers["Cache-Control"], "no-store")
         self.assertEqual(self.client.get("/pages/marketplace.html").status_code, 200)
         self.assertEqual(self.client.get("/users").status_code, 403)
@@ -201,20 +202,35 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.login(portal="admin").status_code, 401)
         owner = self.app.test_client()
         self.assertEqual(self.post("/login", self.token("/login", owner), owner, portal="admin",
-                                   email=OWNER, password=PASSWORD).location, "/users")
+                                   email=OWNER, password=PASSWORD).location, "/admin")
+        center = owner.get("/admin").data
+        self.assertIn(b"Pending approvals", center)
+        self.assertIn(b"Approve without ID", center)
+        self.assertNotIn(b"Campus wallet", center)
+        self.assertNotIn(b"Academic library", owner.get("/profile").data)
+        for path in (DASHBOARD, "/resources", "/notifications", "/pages/marketplace.html"):
+            self.assertEqual(owner.get(path).location, "/admin")
         token = self.token("/users", owner)
+        self.assertEqual(self.post("/resources", token, owner).status_code, 403)
         self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
                                    name="Wrong name", student_id="ST1234").status_code, 400)
         self.assertEqual(self.post("/users/admins", token, owner, email=STUDENT,
                                    name="Sam River", student_id="ST1234").status_code, 303)
         self.assertEqual(self.login(portal="admin", password="wrong").status_code, 401)
         self.assertEqual(self.post("/login", self.token("/login"), portal="admin",
-                                   email=STUDENT, password=PASSWORD).location, "/users")
+                                   email=STUDENT, password=PASSWORD).location, "/admin")
         page = self.client.get("/users").data
         self.assertIn(b"XXX234", page)
         self.assertNotIn(b"ST1234", page)
         self.assertNotIn(b"Add admin", page)
+        permission = target + "/no-id-permission"
+        self.assertIn(b"Allow No ID approvals", owner.get("/users?view=admins").data)
+        self.assertNotIn(b"Approve without ID", page)
+        self.assertNotIn(b'value="none"', self.client.get(other).data)
         key = self.token(other)
+        self.assertEqual(self.post(permission, key, allow="1").status_code, 403)
+        self.assertEqual(self.post(other + "/access", key, id_mode="none").status_code, 403)
+        self.assertEqual(self.post(other + "/no-id-permission", token, owner, allow="1").status_code, 403)
         self.assertEqual(self.post("/users/admins", key).status_code, 403)
         self.assertEqual(self.post(other, key, role="ADMIN", status="ACTIVE").status_code, 403)
         self.assertEqual(self.post(target + "/access", key, id_mode="none").status_code, 403)
@@ -228,7 +244,11 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(sign_in(mode="id", student_id="ST1234").status_code, 401)
         self.assertEqual(sign_in(mode="id", student_id="A12345").location, DASHBOARD)
         self.assertNotIn(b"XXX345", student.get(DASHBOARD).data)
+        self.assertEqual(self.post(permission, token, owner, allow="1").status_code, 303)
+        self.assertIn(b"Approve without ID", self.client.get("/users").data)
         self.assertEqual(self.post(other + "/access", key, id_mode="none").status_code, 303)
+        self.assertEqual(self.post(permission, token, owner, allow="0").status_code, 303)
+        self.assertEqual(self.post(other + "/access", key, id_mode="none").status_code, 403)
         self.assertEqual(student.get(DASHBOARD).location, "/login")
         self.assertEqual(sign_in(mode="id", student_id="A12345").status_code, 401)
         self.assertEqual(sign_in().location, DASHBOARD)
@@ -252,7 +272,7 @@ class AccountTests(unittest.TestCase):
                     args=["init-super-admin", "--existing"], input=STUDENT + "\n",
                 )
             self.assertEqual(result.exit_code, expected, result.output)
-        self.assertEqual(self.login(portal="admin").location, "/users")
+        self.assertEqual(self.login(portal="admin").location, "/admin")
         with self.app.app_context():
             init_db()
         self.assertEqual(self.client.get("/users").status_code, 200)

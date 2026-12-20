@@ -57,6 +57,7 @@ def create_app(config=None):
             request.max_content_length = limits[request.endpoint] * 1024 * 1024 + 32 * 1024
 
     app.before_request(security.load_session)
+    app.before_request(security.isolate_admin_portal)
     app.before_request(security.protect_post)
     app.after_request(security.apply_session_cookie)
     app.add_template_global(security.csrf_token, "csrf_token")
@@ -77,7 +78,7 @@ def create_app(config=None):
     def unread_badge():
         user = g.get("user")
         count = db().execute("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL",
-                             (user["id"],)).fetchone()[0] if user else 0
+                             (user["id"],)).fetchone()[0] if user and user["portal"] == "user" else 0
         return {"unread_count": count}
 
     @app.get("/pages/index.html")

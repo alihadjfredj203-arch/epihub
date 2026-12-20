@@ -89,20 +89,45 @@ def change_password():
     return redirect(url_for("auth.login"), code=303)
 
 
-MANAGEMENT_QUERY = f"""SELECT {PROFILE_COLUMNS}, a.masked_id, a.user_id AS approved
+MANAGEMENT_QUERY = f"""SELECT {PROFILE_COLUMNS}, a.masked_id, a.user_id AS approved,
+                       EXISTS(SELECT 1 FROM no_id_approvers n WHERE n.user_id = users.id) AS can_approve
                        FROM users LEFT JOIN login_access a ON users.id = a.user_id"""
+
+
+def can_approve_without_id(connection, actor):
+    return actor["role"] == "SUPER_ADMIN" or connection.execute(
+        "SELECT 1 FROM no_id_approvers WHERE user_id = ?", (actor["id"],),
+    ).fetchone() is not None
+
+
+@bp.get("/admin")
+@roles_required("SUPER_ADMIN", "ADMIN")
+def center():
+    return directory("pending")
 
 
 @bp.get("/users")
 @roles_required("SUPER_ADMIN", "ADMIN")
 def index():
+    return directory("admins" if request.args.get("view") == "admins" else "all")
+
+
+def directory(view):
     after = request.args.get("after", 0, type=int)
     if not 0 <= after <= 2**63 - 1:
         abort(400)
+    conditions = {"all": "", "admins": " AND role IN ('ADMIN','SUPER_ADMIN')",
+                  "pending": " AND role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL"}
+    counts = db().execute(
+        """SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE role <> 'USER') AS admins,
+                  COUNT(*) FILTER (WHERE role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL) AS pending
+           FROM users LEFT JOIN login_access a ON users.id = a.user_id"""
+    ).fetchone()
     rows = db().execute(
-        MANAGEMENT_QUERY + " WHERE id > ? ORDER BY id LIMIT 51", (after,),
+        MANAGEMENT_QUERY + " WHERE id > ?" + conditions[view] + " ORDER BY id LIMIT 51", (after,),
     ).fetchall()
-    return render_template("users.html", users=rows[:50], more=len(rows) > 50)
+    return render_template("users.html", users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
+                           can_approve=can_approve_without_id(db(), g.user))
 
 
 def managed_user(connection, user_id):
@@ -156,7 +181,24 @@ def appoint():
         connection.execute("UPDATE users SET role = 'ADMIN', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                            (target["id"],))
         save_access(connection, target["id"], credentials)
-    return redirect(url_for("users.index", saved=1), code=303)
+    return redirect(url_for("users.index", view="admins", saved=1), code=303)
+
+
+@bp.post("/users/<int:user_id>/no-id-permission")
+@roles_required("SUPER_ADMIN")
+def no_id_permission(user_id):
+    allow = request.form.get("allow")
+    if allow not in ("0", "1"):
+        abort(400)
+    with write_transaction() as connection:
+        admin_actor(connection, super_only=True)
+        if managed_user(connection, user_id)["role"] != "ADMIN":
+            abort(403)
+        if allow == "1":
+            connection.execute("INSERT OR IGNORE INTO no_id_approvers(user_id) VALUES (?)", (user_id,))
+        else:
+            connection.execute("DELETE FROM no_id_approvers WHERE user_id = ?", (user_id,))
+    return redirect(url_for("users.index", view="admins", saved=1), code=303)
 
 
 @bp.post("/users/<int:user_id>/access")
@@ -172,19 +214,23 @@ def access(user_id):
         except accounts.InvalidAccount as error:
             abort(400, str(error))
     with write_transaction() as connection:
-        admin_actor(connection)
+        actor = admin_actor(connection)
+        if mode == "none" and not can_approve_without_id(connection, actor):
+            abort(403)
         target = managed_user(connection, user_id)
         if target["role"] != "USER":
             abort(403)
         save_access(connection, user_id, credentials)
-    return redirect(url_for("users.index", saved=1), code=303)
+    endpoint = "users.center" if request.form.get("source") == "pending" else "users.index"
+    return redirect(url_for(endpoint, saved=1), code=303)
 
 
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @roles_required("SUPER_ADMIN", "ADMIN")
 def detail(user_id):
     if request.method == "GET":
-        return render_template("user.html", account=managed_user(db(), user_id), statuses=accounts.STATUSES)
+        return render_template("user.html", account=managed_user(db(), user_id), statuses=accounts.STATUSES,
+                               can_approve=can_approve_without_id(db(), g.user))
 
     role = request.form.get("role")
     status = request.form.get("status")
@@ -198,6 +244,8 @@ def detail(user_id):
         if role != target["role"] and role != "USER":
             abort(403)
         if (role, status) != (target["role"], target["status"]):
+            if role != "ADMIN":
+                connection.execute("DELETE FROM no_id_approvers WHERE user_id = ?", (user_id,))
             connection.execute(
                 "UPDATE users SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 (role, status, user_id),
