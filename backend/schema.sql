@@ -103,6 +103,39 @@ CREATE TABLE IF NOT EXISTS registrations (
     submitted_hash TEXT CHECK(submitted_hash LIKE '$argon2id$%'),
     submitted_mask TEXT
 );
+
+-- A pending or disabled account still owns its ID. Follow the account through
+-- email changes and release the reservation only on deletion or ID correction.
+CREATE TABLE IF NOT EXISTS student_id_reservations (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    id_hash TEXT NOT NULL,
+    masked_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS student_id_mask ON student_id_reservations(masked_id);
+CREATE INDEX IF NOT EXISTS directory_id_mask ON student_directory(masked_id);
+
+INSERT OR IGNORE INTO student_id_reservations(user_id, id_hash, masked_id)
+SELECT user_id, id_hash, masked_id FROM login_access WHERE id_hash IS NOT NULL;
+INSERT OR IGNORE INTO student_id_reservations(user_id, id_hash, masked_id)
+SELECT user_id, submitted_hash, submitted_mask FROM registrations WHERE submitted_hash IS NOT NULL;
+
+CREATE TRIGGER IF NOT EXISTS reserve_submitted_id AFTER INSERT ON registrations
+WHEN NEW.submitted_hash IS NOT NULL
+BEGIN
+    INSERT INTO student_id_reservations VALUES (NEW.user_id, NEW.submitted_hash, NEW.submitted_mask);
+END;
+CREATE TRIGGER IF NOT EXISTS reserve_approved_id AFTER INSERT ON login_access
+WHEN NEW.id_hash IS NOT NULL
+BEGIN
+    INSERT INTO student_id_reservations VALUES (NEW.user_id, NEW.id_hash, NEW.masked_id)
+    ON CONFLICT(user_id) DO UPDATE SET id_hash = excluded.id_hash, masked_id = excluded.masked_id;
+END;
+CREATE TRIGGER IF NOT EXISTS replace_approved_id AFTER UPDATE OF id_hash ON login_access
+WHEN NEW.id_hash IS NOT NULL
+BEGIN
+    INSERT INTO student_id_reservations VALUES (NEW.user_id, NEW.id_hash, NEW.masked_id)
+    ON CONFLICT(user_id) DO UPDATE SET id_hash = excluded.id_hash, masked_id = excluded.masked_id;
+END;
 CREATE TABLE IF NOT EXISTS registration_reads (
     admin_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES registrations(user_id) ON DELETE CASCADE,

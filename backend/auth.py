@@ -26,7 +26,8 @@ def register():
         with write_transaction() as connection:
             matched = accounts.register_student(connection, fields, encoded, submitted)
     except accounts.InvalidAccount as error:
-        return render_template("auth.html", mode="register", values=request.form, error=str(error)), 400
+        status = 409 if str(error) == accounts.ID_CONFLICT else 400
+        return render_template("auth.html", mode="register", values=request.form, error=str(error)), status
     except sqlite3.IntegrityError as error:
         if not accounts.is_duplicate_email(error):
             raise
@@ -141,6 +142,9 @@ def login():
     with write_transaction() as connection:
         if login_candidate(connection, email) != candidate:
             abort(403)
+        verified_id = request.form["student_id"].strip() if portal == "user" and mode == "id" else None
+        if verified_id and accounts.id_taken(connection, email, verified_id):
+            return render_template("auth.html", mode="login", values=request.form, error=accounts.ID_CONFLICT), 401
         # Consume the form session once. Concurrent requests cannot reuse it to log in.
         consumed = connection.execute(
             "DELETE FROM sessions WHERE token_hash = ? AND user_id IS NULL AND expires_at > ?",
@@ -155,7 +159,6 @@ def login():
         )
         if changed.rowcount != 1:
             abort(403)
-        verified_id = request.form["student_id"].strip() if portal == "user" and mode == "id" else None
         start_login(connection, candidate, portal, verified_id)
     return redirect(url_for("users.center" if portal == "admin" else "dashboard"), code=303)
 

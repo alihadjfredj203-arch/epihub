@@ -9,6 +9,7 @@ from .db import db
 
 ROLES = ("USER", "ADMIN", "SUPER_ADMIN")
 STATUSES = ("ACTIVE", "DISABLED")
+ID_CONFLICT = "This student ID is already linked to another email. Use the associated email or contact an administrator."
 hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 
 # Use the same verification cost for unknown emails and existing accounts.
@@ -53,9 +54,28 @@ def student_id(value):
     return value
 
 
+def masked_id(value):
+    return "X" * (len(value) - 3) + value[-3:]
+
+
 def protected_id(value):
     value = student_id(value)
-    return hasher.hash(value), "X" * (len(value) - 3) + value[-3:]
+    return hasher.hash(value), masked_id(value)
+
+
+def id_taken(connection, email, value):
+    # Call under BEGIN IMMEDIATE so a second writer cannot claim the same ID.
+    # The indexed mask only narrows the candidates. Verify the full, case-sensitive ID.
+    value = student_id(value)
+    mask = masked_id(value)
+    candidates = connection.execute(
+        """SELECT r.id_hash FROM student_id_reservations r JOIN users u ON u.id = r.user_id
+           WHERE r.masked_id = ? AND u.email <> ?
+           UNION ALL
+           SELECT id_hash FROM student_directory WHERE masked_id = ? AND email <> ?""",
+        (mask, email, mask, email),
+    )
+    return any(matches_password(row["id_hash"], value) for row in candidates)
 
 
 def names_match(record, first, last):
@@ -67,6 +87,8 @@ def names_match(record, first, last):
 
 def register_student(connection, fields, encoded, submitted):
     first, last, email, _ = fields
+    if submitted and id_taken(connection, email, submitted):
+        raise InvalidAccount(ID_CONFLICT)
     user_id = insert_user(fields, encoded)
     record = connection.execute("SELECT * FROM student_directory WHERE email = ?", (email,)).fetchone()
     matched = bool(submitted and record and names_match(record, first, last)

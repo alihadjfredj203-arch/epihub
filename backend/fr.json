@@ -60,6 +60,7 @@
   "Student ID (optional)": "Matricule étudiant (facultatif)",
   "Enter your ID for automatic verification. If you have no ID or your details do not match, an admin must approve your access.": "Saisissez votre matricule pour une vérification automatique. Sans matricule ou en cas de différence, un administrateur doit valider votre accès.",
   "Student directory": "Registre étudiant",
+  "This student ID is already linked to another email. Use the associated email or contact an administrator.": "Ce matricule est déjà associé à une autre adresse e-mail. Utilisez cette adresse ou contactez un administrateur.",
   "Add verified student details before signup. A match moves the student to All users. You can also verify a pending account by entering matching details here.": "Ajoutez les informations vérifiées avant l’inscription. En cas de correspondance, l’étudiant passe dans Tous les utilisateurs. Vous pouvez aussi valider un compte en attente en saisissant les mêmes informations ici.",
   "Submitted ID": "Matricule saisi",
   "Approve the submitted ID after verifying this student’s identity?": "Valider le matricule saisi après avoir vérifié l’identité de cet étudiant ?",

@@ -75,6 +75,10 @@ def profile():
             verify_current_password()
         with write_transaction() as connection:
             user = require_current_user(connection)
+            if changing_email:
+                if connection.execute("SELECT 1 FROM student_directory WHERE email = ?", (new_email,)).fetchone():
+                    raise accounts.InvalidAccount("This email address is unavailable.")
+                connection.execute("UPDATE student_directory SET email = ? WHERE email = ?", (new_email, user["email"]))
             # A changed or removed contact must disappear from previous exchanges.
             contacts = {"id": user["id"], "email": new_email, "phone": fields[3]}
             connection.execute(
@@ -118,6 +122,8 @@ def link_student_id():
         entry = connection.execute("SELECT * FROM student_directory WHERE email = ?", (user["email"],)).fetchone()
         if (not retry and entry and accounts.names_match(entry, user["first_name"], user["last_name"])
                 and accounts.matches_password(entry["id_hash"], value)):
+            if accounts.id_taken(connection, user["email"], value):
+                abort(409, accounts.ID_CONFLICT)
             save_access(connection, user["id"], (entry["id_hash"], entry["masked_id"]))
             start_login(connection, user, user["portal"], value)
             return redirect(url_for("users.profile", linked=1, _anchor="student-id"), code=303)
@@ -263,6 +269,8 @@ def students():
         abort(400, str(error))
     with write_transaction() as connection:
         actor = admin_actor(connection)
+        if accounts.id_taken(connection, email, value):
+            abort(409, accounts.ID_CONFLICT)
         user = connection.execute(
             """SELECT u.id, u.first_name, u.last_name, u.role, u.status, r.submitted_hash,
                       a.user_id AS approved, a.id_hash
@@ -318,6 +326,8 @@ def appoint():
             abort(400, "Enter the full name and email of a registered account.")
         if target["role"] == "SUPER_ADMIN" or target["status"] != "ACTIVE":
             abort(409, "Choose an active account other than the Super Admin.")
+        if accounts.id_taken(connection, email, request.form["student_id"]):
+            abort(409, accounts.ID_CONFLICT)
         connection.execute("UPDATE users SET role = 'ADMIN', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                            (target["id"],))
         save_access(connection, target["id"], credentials)
@@ -360,6 +370,8 @@ def access(user_id):
         target = managed_user(connection, user_id)
         if target["role"] != "USER":
             abort(403)
+        if mode == "id" and accounts.id_taken(connection, target["email"], request.form["student_id"]):
+            abort(409, accounts.ID_CONFLICT)
         if mode == "submitted":
             submitted = connection.execute(
                 "SELECT submitted_hash, submitted_mask FROM registrations WHERE user_id = ?", (user_id,),

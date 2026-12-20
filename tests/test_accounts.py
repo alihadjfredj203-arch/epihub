@@ -133,10 +133,11 @@ class AccountTests(unittest.TestCase):
         key = self.token(directory, owner)
         entry = dict(first_name="Sam", last_name="River", email=STUDENT, student_id="ID-987654")
         self.post(directory, key, owner, **entry)
-        for email, name, value in [(STUDENT, "Sam", "ID-123654"), ("other@example.org", "Sam", "ID-987654"),
-                                   ("third@example.org", "Someone", "ID-987654")]:
+        self.assertEqual(self.register("other@example.org", approved=False, student_id="ID-987654").status_code, 409)
+        for email, name, value in [(STUDENT, "Sam", "ID-123654"), ("other@example.org", "Sam", "ID-456654"),
+                                   ("third@example.org", "Someone", "ID-789654")]:
             if name != "Sam":
-                self.post(directory, key, owner, **{**entry, "email": email})
+                self.post(directory, key, owner, **{**entry, "email": email, "student_id": value})
             result = self.register(email, approved=False, first_name=name, student_id=value)
             self.assertEqual(result.location, "/login?registered=pending")
             self.assertEqual(self.login(email, mode="id", student_id=value).status_code, 401)
@@ -149,8 +150,64 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post(target + "/access", key, owner, id_mode="submitted").status_code, 303)
         self.assertEqual(self.login(mode="id", student_id="ID-123654").location, DASHBOARD)
         late = "other@example.org"
-        self.assertEqual(self.post(directory, key, owner, **{**entry, "email": late}).status_code, 303)
-        self.assertEqual(self.login(late, self.app.test_client(), mode="id", student_id="ID-987654").location, DASHBOARD)
+        self.assertEqual(self.post(directory, key, owner, **{**entry, "email": late, "student_id": "ID-456654"}).status_code, 303)
+        self.assertEqual(self.login(late, self.app.test_client(), mode="id", student_id="ID-456654").location, DASHBOARD)
+
+    def test_student_id_reserved_until_account_deleted(self):
+        self.bootstrap()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        key = self.token("/admin", owner)
+        value, replacement = "STU-00123", "replacement@example.org"
+        self.assertEqual(self.register(approved=False, student_id=value).status_code, 303)
+        target = f"/users/{self.row()['id']}"
+        def duplicate():
+            result = self.register(replacement, approved=False, student_id=value)
+            self.assertEqual(result.status_code, 409)
+            self.assertIn(b"already linked to another email", result.data)
+            self.assertNotIn(STUDENT.encode(), result.data)
+            self.assertIsNone(self.row(replacement))
+        duplicate()
+        self.assertEqual(self.post(target + "/access", key, owner, id_mode="submitted").status_code, 303)
+        duplicate()
+        self.assertEqual(self.post(target, key, owner, role="USER", status="DISABLED").status_code, 303)
+        duplicate()
+        self.assertEqual(self.post(target, key, owner, role="USER", status="ACTIVE").status_code, 303)
+        self.assertEqual(self.post(target + "/access", key, owner, id_mode="pending").status_code, 303)
+        duplicate()
+        self.assertEqual(self.post(target + "/delete", key, owner, role="USER", email=STUDENT).status_code, 303)
+        self.assertEqual(self.register(replacement, approved=False, student_id=value).status_code, 303)
+        new_target = f"/users/{self.row(replacement)['id']}"
+        self.assertEqual(self.post(new_target + "/access", key, owner, id_mode="submitted").status_code, 303)
+        self.assertEqual(self.login(replacement, mode="id", student_id=value).location, DASHBOARD)
+        self.post("/profile/delete", self.token("/profile"), current_password=PASSWORD, confirm="delete")
+        self.assertEqual(self.register("next@example.org", approved=False, student_id=value).status_code, 303)
+
+    def test_duplicate_directory_admin_and_legacy_student_ids(self):
+        from backend import accounts
+        self.bootstrap()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        key = self.token("/admin", owner)
+        other, value = "other@example.org", "S-001234"
+        self.register(approved=False, student_id=value)
+        self.register(other, approved=False)
+        uid = self.row(other)["id"]
+        self.assertEqual(self.post("/admin/students", key, owner, first_name="Sam", last_name="River",
+                                   email=other, student_id=value).status_code, 409)
+        self.assertEqual(self.post("/users/admins", key, owner, name="Sam River", email=other,
+                                   student_id=value).status_code, 409)
+        self.assertEqual(self.post(f"/users/{uid}/access", key, owner, id_mode="id", student_id=value).status_code, 409)
+        self.assertEqual(self.post(f"/users/{uid}/access", key, owner, id_mode="id", student_id="S-991234").status_code, 303)
+        with self.app.app_context():
+            with db() as conn:
+                conn.execute("UPDATE login_access SET id_hash=?, masked_id=? WHERE user_id=?",
+                             (*accounts.protected_id(value), uid))
+                conn.execute("DELETE FROM student_id_reservations")
+            init_db()
+            init_db()
+        self.assertEqual(self.login(other, mode="id", student_id=value).status_code, 401)
+        self.assertEqual(self.client.get(DASHBOARD).location, "/login")
 
     def test_expired_phone_login_retries_without_disconnecting_pc(self):
         self.register()
@@ -447,7 +504,7 @@ class AccountTests(unittest.TestCase):
         token = self.token(inbox, owner)
         staff, second = self.app.test_client(), self.app.test_client()
         for client, email in [(staff, "staff@example.org"), (second, "second@example.org")]:
-            self.post("/users/admins", token, owner, name="Sam River", email=email, student_id="A12345")
+            self.post("/users/admins", token, owner, name="Sam River", email=email, student_id=email.split("@")[0] + "12345")
             self.assertEqual(self.login(email, client, portal="admin").location, "/admin")
         key = self.token(inbox, staff)
         self.login()
