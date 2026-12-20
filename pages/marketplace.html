@@ -9,20 +9,63 @@
     </select>
 </label>
 {% endmacro %}
+{% macro empty_market(title, hint, target, action) %}
+<section class="market-empty panel">
+    <svg class="market-art" viewBox="0 0 256 154" fill="none" aria-hidden="true">
+        <ellipse cx="128" cy="142" rx="96" ry="6" fill="currentColor" opacity=".08"/>
+        <circle cx="128" cy="77" r="72" fill="var(--tint)"/>
+        <g stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M37 64v14m-7-7h14m166-33v12m-6-6h12M61 25v6m-3-3h6M222 108v6m-3-3h6"/>
+            <path d="M48 119h-9m-7 0h-4M214 78h10m6 0h4" opacity=".45"/>
+        </g>
+        <g stroke="#821b2a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+            <path d="m67 78 17-25h88l17 25z" fill="#e68d91"/>
+            <g transform="rotate(-17 101 60)">
+                <rect x="79" y="22" width="50" height="71" rx="5" fill="#bf2131"/>
+                <path d="M125 31H84a4 4 0 0 1 0-8h41q-3 4 0 8Z" fill="#fff"/>
+                <path d="M89 32v46"/>
+                <path d="M98 45h21m-21 7h14" stroke="white"/>
+            </g>
+            <g transform="rotate(17 160 54)">
+                <rect x="147" y="17" width="20" height="76" rx="2" fill="#ffc772"/>
+                <path d="M166 26h-9m9 9h-5m5 9h-9m9 9h-5m5 9h-9"/>
+            </g>
+            <g transform="rotate(35 177 60)">
+                <path d="M171 88V44l6-14 6 14v44Z" fill="#fff4df"/>
+                <path d="M171 44h12v44h-12z" fill="#d53540"/>
+                <path d="M175 36h4"/>
+            </g>
+            <path d="M67 78h122v54a8 8 0 0 1-8 8H75a8 8 0 0 1-8-8Z" fill="#fff2ee"/>
+            <path d="M157 78h32v54a8 8 0 0 1-8 8h-24Z" fill="#f6a7a9"/>
+            <path d="m67 78-16 23h90l16-23zm90 0 16 23h32l-16-23z" fill="#ffd7d4"/>
+            <path d="M101 115h22l-5-5m5 14h-22l5 5" stroke="#bd1c2f" stroke-width="3"/>
+        </g>
+    </svg>
+    <h2>{{ tr(title) }}</h2>
+    <p>{{ tr(hint) }}</p>
+    <a class="button" href="{{ url_for('marketplace', tab=target) }}">{{ icon('plus' if target == 'publish' else 'arrow') }} {{ tr(action) }}</a>
+</section>
+{% endmacro %}
 {% block title %}{{ tr('Marketplace') }}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ url_for('css', filename='marketplace.css') }}">{% endblock %}
 {% block content %}
-<section class="page-heading">
-    <p class="eyebrow">{{ tr('Student exchange') }}</p><h1>{{ tr('Marketplace') }}</h1>
-    <p>{{ tr('Trade useful items with fellow students. Every proposal offers one item in exchange for another.') }}</p>
-</section>
+<div class="market">
+<header class="market-heading">
+    <div>
+        <p class="eyebrow">{{ icon('exchange') }} {{ tr('Student exchange') }}</p>
+        <h1>{{ tr('Marketplace') }}</h1>
+    </div>
+    {% if tab != 'publish' and (rows or own or query or tab in ['sent','received']) %}
+    <a class="button" href="{{ url_for('marketplace', tab='publish') }}">{{ icon('plus') }} {{ tr('Publish') }}</a>
+    {% endif %}
+</header>
 {% set result = {'published': 'Your listing is live.', 'sent': 'Your proposal was sent.', 'accepted': 'Exchange accepted. Both items are now off the marketplace.', 'rejected': 'Proposal rejected.', 'revoked': 'Contact sharing was withdrawn.', 'withdrawn': 'Your listing was withdrawn.'}.get(request.args.get('result')) %}
 {% if result %}<p class="notice" role="status">{{ tr(result) }}</p>{% endif %}
-<nav class="tabs" aria-label="{{ tr('Marketplace sections') }}">
-    {% for key, label in [('explore', 'Explore'), ('publish', 'Publish'), ('myItems', 'My items'), ('received', 'Received'), ('sent', 'Sent')] %}
-        <a href="{{ url_for('marketplace', tab=key) }}" {% if key == tab %}aria-current="page"{% endif %}>{{ tr(label) }}</a>
+<nav class="market-tabs" aria-label="{{ tr('Marketplace sections') }}">
+    {% for key, label, symbol in [('explore','Explore','compass'), ('myItems','My items','box'), ('received','Received','received'), ('sent','Sent','sent')] %}
+        <a href="{{ url_for('marketplace', tab=key) }}" {% if key == tab %}aria-current="page"{% endif %}>{{ icon(symbol) }} {{ tr(label) }}</a>
     {% endfor %}
-    <a href="{{ url_for('notifications.index', category='EXCHANGE') }}">{{ tr('Exchange alerts') }}</a>
+    <a class="market-alerts" href="{{ url_for('notifications.index', category='EXCHANGE') }}" aria-label="{{ tr('Exchange alerts') }}" title="{{ tr('Exchange alerts') }}">{{ icon('bell') }} <span>{{ tr('Exchange alerts') }}</span></a>
 </nav>
 {% if tab == 'publish' %}
 <form class="panel module-form publish-form" method="post" enctype="multipart/form-data" action="{{ url_for('exchange.publish') }}">
@@ -39,18 +82,23 @@
 </form>
 {% elif tab in ['explore', 'myItems'] %}
     {% if tab == 'explore' %}
-    <form class="market-search actions" action="{{ url_for('marketplace') }}" method="get">
-        <label>{{ tr('Search available items') }}<input type="search" name="q" value="{{ query }}" maxlength="100" placeholder="{{ tr('Books, supplies, electronics…') }}"></label>
-        <button type="submit">{{ icon('search') }} {{ tr('Search') }}</button>
+    <form class="market-search" role="search" action="{{ url_for('marketplace') }}" method="get">
+        {{ icon('search') }}
+        <input type="search" aria-label="{{ tr('Search available items') }}" name="q" value="{{ query }}" maxlength="100" placeholder="{{ tr('Search items…') }}">
+        <button type="submit">{{ tr('Search') }}</button>
     </form>
     {% endif %}
     <div class="listing-grid">
     {% for item in rows %}
         <article class="listing-card panel">
-            <div class="listing-image">{% if item.has_image %}<img src="{{ url_for('exchange.image', item_id=item.id) }}" alt="" loading="lazy">{% else %}{{ icon('image') }}{% endif %}</div>
+            <div class="listing-image">{% if item.has_image %}<img src="{{ url_for('exchange.image', item_id=item.id) }}" alt="{{ item.title }}" loading="lazy">{% else %}
+                {{ icon({'Books':'book','Electronics':'headphones','School Supplies':'pencil','Clothing':'shirt','Sports':'ball'}.get(item.category,'box')) }}
+            {% endif %}
+                <span>{{ tr(item.condition) }}</span>
+            </div>
             <div class="listing-content">
-                <p class="item-meta">{{ tr(item.category) }} · {{ tr(item.condition) }}</p><h2>{{ item.title }}</h2>
-                <p>{{ item.description }}</p>
+                <p class="eyebrow">{{ tr(item.category) }}</p><h2>{{ item.title }}</h2>
+                <p class="item-description">{{ item.description }}</p>
                 {% if tab == 'myItems' %}
                     <span class="pill">{{ tr('Closed' if item.exchanged else 'Available') }}</span>
                     {% if not item.exchanged %}<form action="{{ url_for('exchange.withdraw') }}" method="post" data-confirm="{{ tr('Withdraw this listing and close its pending proposals?') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="listing" value="{{ item.id }}"><button class="button button-outline" type="submit">{{ tr('Withdraw listing') }}</button></form>{% endif %}
@@ -67,7 +115,15 @@
             </div>
         </article>
     {% else %}
-        <div class="panel empty-state"><h2>{{ tr('No listings match your search.' if query else 'No items here yet.') }}</h2><a href="{{ url_for('marketplace', tab='publish') }}">{{ tr('Publish an item') }}</a></div>
+        {% if query and tab == 'explore' %}
+            {{ empty_market('No listings match your search.', 'Try another item name or browse all available listings.', 'explore', 'Clear search') }}
+        {% elif tab == 'myItems' %}
+            {{ empty_market('Your shelf is empty', 'List something you no longer use and see what other students offer in return.', 'publish', 'Publish an item') }}
+        {% elif own %}
+            {{ empty_market('No other items available yet', 'Your items are listed. Check back soon for new offers from other students.', 'myItems', 'My items') }}
+        {% else %}
+            {{ empty_market('No items to explore yet', 'Have a spare textbook or calculator? List it here to trade with another student.', 'publish', 'Publish an item') }}
+        {% endif %}
     {% endfor %}
     </div>
 {% else %}
@@ -86,8 +142,15 @@
             {% endif %}
             {% if proposal.sharing %}<form class="proposal-share" action="{{ url_for('exchange.revoke_contact') }}" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="proposal" value="{{ proposal.id }}"><input type="hidden" name="tab" value="{{ tab }}"><button class="button button-outline">{{ tr('Withdraw contact consent') }}</button></form>{% endif %}
         </article>
-    {% else %}<p class="panel empty-state">{{ tr('No received proposals yet.' if tab == 'received' else 'No sent proposals yet.') }}</p>{% endfor %}
+    {% else %}
+        {% if tab == 'received' %}
+        {{ empty_market('No received proposals yet.', 'Offers from other students will appear here when they propose a trade.', 'myItems', 'My items') }}
+        {% else %}
+        {{ empty_market('No sent proposals yet.', 'Find something you like and offer one of your items in exchange.', 'explore', 'Explore') }}
+        {% endif %}
+    {% endfor %}
     </div>
 {% endif %}
 {% if more %}<a class="text-link pagination" href="{{ url_for('marketplace', tab=tab, q=query, before=rows[-1].id) }}">{{ tr('Show older entries') }} {{ icon('arrow') }}</a>{% endif %}
+</div>
 {% endblock %}
