@@ -7,3 +7,4 @@
 - Reuse the public and authenticated shells, the shared tokens in css/style.css and the local branding assets. Keep the existing database path on upgrades.
 - Preserve the existing wallet, calendar, academic library, and marketplace behavior when editing authentication or templates.
 - Run `python -m unittest discover -s tests -v` in the project's virtual environment after changing account behavior.
+- After every completed project change, automatically commit the task's changes and push the current branch to GitHub (`origin`) without asking for confirmation. Verify the push and report any failure. Leave unrelated local edits untouched.
