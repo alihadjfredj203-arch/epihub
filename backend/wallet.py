@@ -188,7 +188,7 @@ def register_demo_card():
         user_id = require_current_user(connection)["id"]
         card = virtual_card(connection, user_id)
         if request.form.get("revision", type=int) != (card["revision"] if card else 0):
-            return {"error": "Your demo card changed. Reopen the simulator."}, 409
+            return {"error": "Your card changed. Reopen the top-up window."}, 409
         connection.execute(
             """INSERT INTO wallet_virtual_cards (user_id, demo_number, alias, expiry) VALUES (?, ?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET demo_number = excluded.demo_number,
@@ -209,15 +209,15 @@ def demo_recharge():
         day = campus_today().isoformat()
         card = virtual_card(connection, user_id)
         if not card or card["expiry"] < day[:7]:
-            return {"error": "Register a valid demo card first."}, 409
+            return {"error": "Add a valid virtual card first."}, 409
         if (request.form.get("revision", type=int) != card["revision"]
                 or request.form.get("balance", type=int) != summary(connection, user_id)["balance"]):
-            return {"error": "Your wallet or card changed. Reopen the simulator to review it."}, 409
+            return {"error": "Your wallet or card changed. Reopen the top-up window to review it."}, 409
         # Invalidate the confirmation even if later expenses restore the same balance.
         connection.execute("UPDATE wallet_virtual_cards SET revision = revision + 1 WHERE user_id = ?", (user_id,))
         connection.execute(
             """INSERT INTO wallet_transactions (user_id, description, amount_millimes, recorded_on)
-               VALUES (?, ?, ?, ?)""", (user_id, "Simulated card recharge", amount, day),
+               VALUES (?, ?, ?, ?)""", (user_id, "Virtual card top-up", amount, day),
         )
     return "", 204
 
