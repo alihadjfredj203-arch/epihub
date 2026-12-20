@@ -13,7 +13,7 @@
         {% for row in rows %}
         <li class="{{ 'is-unread' if not row.read_at else '' }}">
             <span class="tile-icon">{{ icon({'EXCHANGE':'exchange', 'ACADEMIC':'book', 'CAMPUS':'bell'}[row.category]) }}</span>
-            <div><strong>{{ row.message }}</strong><small>{{ tr(categories[row.category]) }} · {{ row.created_at }} UTC · {{ tr('Read' if row.read_at else 'Unread') }}</small></div>
+            <div><strong>{% if row.section == 'community' %}<a href="{{ url_for('social.feed', post_id=row.publication) }}">{{ tr(row.message) }}</a>{% else %}{{ row.message }}{% endif %}</strong><small>{{ tr(categories[row.category]) }} · {{ row.created_at }} UTC · {{ tr('Read' if row.read_at else 'Unread') }}</small></div>
             <form method="post" action="{{ url_for('notifications.index', category=category, state=state) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ row.id }}"><button class="button button-outline" type="submit">{{ tr('Mark unread' if row.read_at else 'Mark read') }}</button></form>
         </li>
         {% else %}<li><p class="empty-state">{{ tr('No notifications in this view.') }}</p></li>{% endfor %}

@@ -309,6 +309,12 @@ CREATE TABLE IF NOT EXISTS feed_comments (
 );
 CREATE INDEX IF NOT EXISTS feed_thread ON feed_comments(publication,id);
 CREATE INDEX IF NOT EXISTS feed_parent ON feed_comments(parent);
+CREATE TABLE IF NOT EXISTS feed_reactions (
+    publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reaction TEXT NOT NULL CHECK(reaction IN ('like','love','care','haha','wow','sad','angry')),
+    PRIMARY KEY(publication,user_id)
+);
 CREATE TABLE IF NOT EXISTS feed_marks (
     publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -338,6 +344,11 @@ CREATE TABLE IF NOT EXISTS feed_activity (
     notification INTEGER PRIMARY KEY REFERENCES notifications(id) ON DELETE CASCADE,
     publication INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS feed_activity_post ON feed_activity(publication);
+CREATE TRIGGER IF NOT EXISTS remove_post_notifications BEFORE DELETE ON publications
+BEGIN
+    DELETE FROM notifications WHERE id IN (SELECT notification FROM feed_activity WHERE publication=OLD.id);
+END;
 CREATE TABLE IF NOT EXISTS feed_limits (
     user_id INTEGER PRIMARY KEY REFERENCES users(id),
     since INTEGER NOT NULL, actions INTEGER NOT NULL

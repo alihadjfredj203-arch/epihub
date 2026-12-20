@@ -1,5 +1,4 @@
 import os
-from importlib.util import find_spec
 from pathlib import Path
 
 import click
@@ -9,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, exchange, notifications, resources, security, users, wallet
 from .bootstrap import init_super_admin
 from .db import close_db, db, init_db
-from . import admin_chat, i18n, payments, schedule
+from . import admin_chat, i18n, payments, schedule, social
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,11 +37,6 @@ def create_app(config=None):
     i18n.install(app)
     with app.app_context():
         init_db()
-        if find_spec(".social", __package__) is not None:
-            from . import social
-            social.seed_categories()
-            app.register_blueprint(social.bp)
-            app.cli.add_command(social.samples)
 
     @app.before_request
     def upload_limits():
@@ -64,6 +58,7 @@ def create_app(config=None):
     app.register_blueprint(auth.bp)
     app.register_blueprint(users.bp)
     app.register_blueprint(admin_chat.bp)
+    app.register_blueprint(social.bp)
     app.register_blueprint(exchange.bp)
     app.register_blueprint(notifications.bp)
     app.register_blueprint(resources.bp)

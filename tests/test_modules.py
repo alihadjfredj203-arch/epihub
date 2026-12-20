@@ -57,6 +57,55 @@ class ModuleTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT id FROM listings WHERE title = ?", (title,)).fetchone()["id"]
 
+    def test_community_conversation_and_ownership(self):
+        alice, bob = self.student("alice"), self.student("bob")
+        self.assertIn(b"/community", alice.get(DASHBOARD).data)
+        self.assertEqual(self.post(alice, "/community/publish", body="Hello <script>campus</script>").status_code, 303)
+        self.assertIn(b"Hello &lt;script&gt;", bob.get("/community").data)
+        self.assertNotIn(b"alice@example.com", bob.get("/community").data)
+        path = "/community/1"
+        self.assertEqual(bob.post(path + "/react", data={"reaction": "love"}).status_code, 403)
+        self.assertEqual(self.post(bob, path + "/react", reaction="unknown").status_code, 400)
+        for reaction, expected in [("love", ["love"]), ("wow", ["wow"]), ("wow", []), ("like", ["like"])]:
+            self.assertEqual(self.post(bob, path + "/react", reaction=reaction).status_code, 303)
+            with self.app.app_context():
+                self.assertEqual([r[0] for r in db().execute("SELECT reaction FROM feed_reactions")], expected)
+        self.assertEqual(alice.get("/notifications").data.count(b"Someone reacted"), 1)
+        self.assertEqual(self.post(bob, path + "/comment", body="  ").status_code, 400)
+        self.assertEqual(self.post(bob, path + "/comment", body="Hi Alice!").status_code, 303)
+        self.assertIn(b"Hi Alice!", alice.get(path).data)
+        self.assertIn(b'href="/community/1"', alice.get("/notifications").data)
+        self.assertEqual(self.post(bob, path + "/delete").status_code, 403)
+        delete = path + "/comments/1/delete"
+        self.assertEqual(self.post(alice, delete).status_code, 404)
+        self.assertEqual(self.post(bob, delete).status_code, 303)
+        self.assertNotIn(b"Hi Alice!", alice.get(path).data)
+        self.assertEqual(self.post(alice, path + "/delete").status_code, 303)
+        self.assertEqual(bob.get(path).status_code, 404)
+        self.assertNotIn(b"Someone reacted", alice.get("/notifications").data)
+
+    def test_community_photos_require_login(self):
+        client = self.student("photos")
+        guest = self.app.test_client()
+        self.assertEqual(guest.get("/community").location, "/login")
+        publish = "/community/publish"
+        self.assertEqual(self.post(client, publish, body=" ").status_code, 400)
+        self.assertEqual(self.post(client, publish, photos=(io.BytesIO(b"invalid"), "bad.jpg")).status_code, 400)
+        def photo():
+            stream = io.BytesIO()
+            Image.new("RGB", (40, 60), "blue").save(stream, "PNG")
+            stream.seek(0)
+            return stream, "photo.png"
+        self.assertEqual(self.post(client, publish, photos=[photo() for _ in range(4)]).status_code, 400)
+        self.assertEqual(self.post(client, publish, photos=[photo(), photo()]).status_code, 303)
+        links = re.findall(rb'src="(/community/photos/[^"]+)"', client.get("/community").data)
+        self.assertEqual(len(links), 2)
+        url = links[0].decode()
+        self.assertEqual(guest.get(url).location, "/login")
+        self.assertEqual(client.get(url).mimetype, "image/jpeg")
+        self.post(client, "/community/1/delete")
+        self.assertEqual(client.get(url).status_code, 404)
+
     def test_language_preference_and_form_values(self):
         guest = self.app.test_client()
         self.assertIn(b'<html lang="en">', guest.get("/").data)

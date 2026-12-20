@@ -1,0 +1,99 @@
+{% extends 'app_shell.html' %}
+{% from 'icons.html' import icon %}
+{% block title %}{{ tr('Community') }}{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('css', filename='community.css') }}">
+<script defer src="{{ url_for('js', filename='community.js') }}"></script>
+{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% macro avatar(person) %}<span class="avatar" aria-hidden="true">{{ person.first_name[0] }}{{ person.last_name[0] }}</span>{% endmacro %}
+{% macro remove(post, comment=None) %}
+<form method="post" action="{{ url_for('social.delete', post_id=post.id, comment_id=comment.id if comment else None) }}"
+      data-confirm="{{ tr('Delete this comment?' if comment else 'Delete this post and its comments?') }}">
+    {{ token() }}<button class="button-plain">{{ tr('Delete') }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="community">
+    {% if thread or older %}
+    <a class="text-link" href="{{ url_for('social.feed') }}">← {{ tr('Community') }}</a>
+    {% else %}
+    <header class="community-heading">
+        <p class="eyebrow">{{ icon('community') }} EPIHUB</p>
+        <h1>{{ tr('Community') }}</h1>
+        <p>{{ tr('Visible to signed-in campus members') }}</p>
+    </header>
+    <form class="composer" method="post" enctype="multipart/form-data" action="{{ url_for('social.compose') }}">
+        {{ token() }}
+        <div class="post-line">
+            {{ avatar(g.user) }}
+            <textarea name="body" maxlength="5000" rows="3" aria-label="{{ tr('New post') }}" placeholder="{{ tr('What’s on your mind?') }}"></textarea>
+        </div>
+        <div class="photo-strip" data-preview hidden></div>
+        <div class="post-line composer-actions">
+            <label class="button button-outline">{{ icon('photo') }} {{ tr('Photos') }}
+                <input class="sr-only" type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
+            </label>
+            <small id="photo-help">{{ tr('Up to 3 photos · 4 MB each') }}</small>
+            <button type="button" class="button-plain" data-clear hidden>{{ tr('Clear photos') }}</button>
+            <button type="submit">{{ tr('Post') }}</button>
+        </div>
+    </form>
+    {% endif %}
+    <h2>{{ tr('Discussion' if thread else 'Earlier posts' if older else 'Latest posts') }}</h2>
+    {% for post in posts %}
+    <article id="post-{{ post.id }}" class="campus-post">
+        <header class="post-line">
+            {{ avatar(post) }}
+            <div><h3>{{ post.first_name }} {{ post.last_name }}</h3>
+                <a href="{{ url_for('social.feed', post_id=post.id) }}"><small>{{ post.created_at[:16] }} UTC</small></a>
+            </div>
+            {% if post.author == g.user.id %}{{ remove(post) }}{% endif %}
+        </header>
+        {% if post.body %}<p class="post-text">{{ post.body }}</p>{% endif %}
+        {% if post.photos %}
+        <div class="photo-strip">
+            {% for photo in post.photos %}
+            {% set src = url_for('social.photo', name=photo.name) %}
+            <a href="{{ src }}"><img loading="lazy" src="{{ src }}" alt="{{ tr('Photo by') }} {{ post.first_name }} {{ post.last_name }} · {{ loop.index }}"></a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="responses" {% if thread %}id="responses"{% endif %}>
+            <form method="post" class="reaction-bar" action="{{ url_for('social.react', post_id=post.id) }}" data-error="{{ tr('Could not update the reaction. Refresh and try again.') }}">
+                {{ token() }}
+                {% for key, emoji in reactions.items() %}
+                <button name="reaction" value="{{ key }}" title="{{ tr(key|capitalize) }}" aria-label="{{ tr(key|capitalize) }} · {{ post.votes.get(key,0) }}" aria-pressed="{{ 'true' if post.mine == key else 'false' }}">
+                    <span>{{ emoji }}</span>{{ post.votes.get(key,'') }}
+                </button>
+                {% endfor %}
+            </form>
+            <a href="{{ url_for('social.feed', post_id=post.id, _anchor='responses') }}">{{ icon('comment') }} {{ post.total }} {{ tr('Comments') }}</a>
+        </div>
+        {% if post.more %}
+        <a class="text-link" href="{{ url_for('social.feed', post_id=post.id, before=post.comments[0].id if thread else None, _anchor='responses') }}">{{ tr('Earlier comments' if thread else 'View discussion') }}</a>
+        {% endif %}
+        {% for comment in post.comments %}
+        <div class="post-line post-comment">
+            {{ avatar(comment) }}
+            <div>
+                <strong>{{ comment.first_name }} {{ comment.last_name }}</strong>
+                <small>{{ comment.created_at[:16] }} UTC</small>
+                <p class="post-text">{{ comment.body }}</p>
+            </div>
+            {% if comment.author == g.user.id %}{{ remove(post, comment) }}{% endif %}
+        </div>
+        {% endfor %}
+        {% if older and thread %}<a href="{{ url_for('social.feed',post_id=post.id,_anchor='responses') }}">{{ tr('Latest comments') }}</a>{% endif %}
+        <form class="post-line" method="post" action="{{ url_for('social.comment', post_id=post.id) }}">
+            {{ token() }}
+            <input name="body" required maxlength="1000" aria-label="{{ tr('Write a comment') }}" placeholder="{{ tr('Write a comment') }}">
+            <button>{{ tr('Comment') }}</button>
+        </form>
+    </article>
+    {% else %}
+    <p class="muted">{{ tr('No posts yet. Share the first campus update.') }}</p>
+    {% endfor %}
+    {% if more %}<a class="button button-outline" href="{{ url_for('social.feed',before=posts[-1].id) }}">{{ tr('Earlier posts') }}</a>{% endif %}
+</div>
+{% endblock %}

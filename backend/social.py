@@ -1,0 +1,174 @@
+from uuid import uuid4
+
+from flask import Blueprint, Response, abort, g, redirect, render_template, request, url_for
+
+from .db import db, write_transaction
+from .exchange import item_image
+from .notifications import notify
+from .security import login_required, require_current_user
+
+bp = Blueprint("social", __name__, url_prefix="/community")
+REACTIONS = {"like": "👍", "love": "❤️", "care": "🤗", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
+POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_name,
+           (SELECT count(*) FROM feed_comments c JOIN users a ON a.id=c.author
+            WHERE c.publication=p.id AND a.status='ACTIVE') AS total
+           FROM publications p JOIN users u ON u.id=p.author
+           WHERE p.section='community' AND u.status='ACTIVE'"""
+MAX_ID = 2**63 - 1
+
+
+def post_by_id(post_id):
+    if not 0 < post_id <= MAX_ID:
+        abort(404)
+    row = db().execute(POSTS + " AND p.id=?", (post_id,)).fetchone()
+    if not row:
+        abort(404)
+    return row
+
+
+def decorate(row, limit, before=MAX_ID):
+    post = dict(row)
+    post["photos"] = db().execute(
+        "SELECT name FROM feed_files WHERE publication=? ORDER BY rowid", (row["id"],)
+    ).fetchall()
+    counts = db().execute(
+        """SELECT reaction, count(*) AS votes, max(user_id=?) AS mine FROM feed_reactions
+           WHERE publication=? GROUP BY reaction""", (g.user["id"], row["id"])
+    ).fetchall()
+    post["votes"] = {r["reaction"]: r["votes"] for r in counts}
+    post["mine"] = next((r["reaction"] for r in counts if r["mine"]), None)
+    comments = db().execute(
+        """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name
+           FROM feed_comments c JOIN users u ON u.id=c.author
+           WHERE c.publication=? AND c.id<? AND u.status='ACTIVE'
+           ORDER BY c.id DESC LIMIT ?""", (row["id"], before, limit + 1)
+    ).fetchall()
+    post["comments"] = comments[:limit][::-1]
+    post["more"] = len(comments) > limit
+    return post
+
+
+@bp.get("")
+@bp.get("/<int:post_id>")
+@login_required
+def feed(post_id=None):
+    before = request.args.get("before", MAX_ID, type=int)
+    if not 0 < before <= MAX_ID:
+        abort(400)
+    if post_id is not None:
+        posts = [decorate(post_by_id(post_id), 30, before)]
+        more = False
+    else:
+        rows = db().execute(POSTS + " AND p.id<? ORDER BY p.id DESC LIMIT 11", (before,)).fetchall()
+        posts = [decorate(row, 2) for row in rows[:10]]
+        more = len(rows) > 10
+    return render_template("community.html", posts=posts, thread=post_id, more=more,
+                           older=before != MAX_ID, reactions=REACTIONS)
+
+
+@bp.get("/photos/<name>")
+@login_required
+def photo(name):
+    row = db().execute(
+        """SELECT f.content FROM feed_files f JOIN publications p ON p.id=f.publication
+           JOIN users u ON u.id=p.author WHERE f.name=? AND f.mime='image/jpeg'
+           AND p.section='community' AND u.status='ACTIVE'""", (name,)
+    ).fetchone()
+    if not row:
+        abort(404)
+    return Response(row["content"], mimetype="image/jpeg")
+
+
+@bp.post("/publish")
+@login_required
+def compose():
+    body = request.form.get("body", "").strip()
+    uploads = [f for f in request.files.getlist("photos") if f.filename]
+    if not body and not uploads:
+        abort(400, "Write a post or add a photo.")
+    if len(body) > 5000 or len(uploads) > 3:
+        abort(400, "Use up to 5,000 characters and 3 photos.")
+    images = [item_image(upload) for upload in uploads]
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        conn.execute("INSERT OR IGNORE INTO feed_categories(section,name) VALUES ('community','General')")
+        post_id = conn.execute(
+            """INSERT INTO publications(section,category_id,author,title,body)
+               SELECT section,id,?,'',? FROM feed_categories WHERE section='community' AND name='General'""",
+            (user["id"], body),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO feed_files(name,publication,mime,content) VALUES (?,?,'image/jpeg',?)",
+            [(uuid4().hex, post_id, image) for image in images],
+        )
+    return redirect(url_for("social.feed", _anchor=f"post-{post_id}"), code=303)
+
+
+def alert_author(conn, post, message):
+    if post["author"] == g.user["id"]:
+        return
+    unread = conn.execute(
+        """SELECT 1 FROM feed_activity a JOIN notifications n ON n.id=a.notification
+           WHERE a.publication=? AND n.user_id=? AND n.message=? AND n.read_at IS NULL LIMIT 1""",
+        (post["id"], post["author"], message),
+    ).fetchone()
+    if not unread:
+        notification = notify(conn, post["author"], "CAMPUS", message)
+        conn.execute("INSERT INTO feed_activity(notification,publication) VALUES (?,?)",
+                     (notification, post["id"]))
+
+
+@bp.post("/<int:post_id>/react")
+@login_required
+def react(post_id):
+    kind = request.form.get("reaction")
+    if kind not in REACTIONS:
+        abort(400)
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        post = post_by_id(post_id)
+        key = (post_id, user["id"])
+        old = conn.execute("SELECT reaction FROM feed_reactions WHERE publication=? AND user_id=?", key).fetchone()
+        if old and old["reaction"] == kind:
+            conn.execute("DELETE FROM feed_reactions WHERE publication=? AND user_id=?", key)
+        else:
+            conn.execute(
+                """INSERT INTO feed_reactions(publication,user_id,reaction) VALUES (?,?,?)
+                   ON CONFLICT(publication,user_id) DO UPDATE SET reaction=excluded.reaction""", (*key, kind))
+            if not old:
+                alert_author(conn, post, "Someone reacted to your community post.")
+    return redirect(url_for("social.feed", post_id=post_id, _anchor="responses"), code=303)
+
+
+@bp.post("/<int:post_id>/comment")
+@login_required
+def comment(post_id):
+    body = request.form.get("body", "").strip()
+    if not 1 <= len(body) <= 1000:
+        abort(400, "Enter a comment of 1 to 1,000 characters.")
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        post = post_by_id(post_id)
+        conn.execute("INSERT INTO feed_comments(publication,author,body) VALUES (?,?,?)",
+                     (post_id, user["id"], body))
+        alert_author(conn, post, "Someone commented on your community post.")
+    return redirect(url_for("social.feed", post_id=post_id, _anchor="responses"), code=303)
+
+
+@bp.post("/<int:post_id>/delete")
+@bp.post("/<int:post_id>/comments/<int:comment_id>/delete")
+@login_required
+def delete(post_id, comment_id=None):
+    with write_transaction() as conn:
+        user = require_current_user(conn)
+        post = post_by_id(post_id)
+        if comment_id is None:
+            if post["author"] != user["id"]:
+                abort(403)
+            conn.execute("DELETE FROM publications WHERE id=?", (post_id,))
+        elif comment_id > MAX_ID or not conn.execute(
+            "DELETE FROM feed_comments WHERE id=? AND publication=? AND author=?",
+            (comment_id, post_id, user["id"]),
+        ).rowcount:
+            abort(404)
+    return redirect(url_for("social.feed", post_id=post_id if comment_id else None), code=303)
