@@ -169,10 +169,9 @@ def change_password():
 
 MANAGEMENT_QUERY = """SELECT users.id, first_name, last_name, email, role, status, users.created_at,
                        updated_at, last_login, a.masked_id, a.user_id AS approved,
-                       nreq.id AS request_id, nreq.declined_at, reg.submitted_mask,
+                       nreq.id AS request_id, nreq.declined_at,
                        EXISTS(SELECT 1 FROM no_id_approvers n WHERE n.user_id = users.id) AS can_approve
                        FROM users LEFT JOIN login_access a ON users.id = a.user_id
-                       LEFT JOIN registrations reg ON users.id = reg.user_id
                        LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
 
 
@@ -210,7 +209,8 @@ def directory(view):
     rows = db().execute(
         MANAGEMENT_QUERY + " WHERE users.id > ?" + conditions[view] + " ORDER BY users.id LIMIT 51", (after,),
     ).fetchall()
-    return render_template("users.html", users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
+    has_entries = db().execute("SELECT 1 FROM student_directory LIMIT 1").fetchone() is not None
+    return render_template("users.html", has_entries=has_entries, users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
                            can_approve=can_approve_without_id(db(), g.user))
 
 
@@ -272,20 +272,15 @@ def students():
         if accounts.id_taken(connection, email, value):
             abort(409, accounts.ID_CONFLICT)
         user = connection.execute(
-            """SELECT u.id, u.first_name, u.last_name, u.role, u.status, r.submitted_hash,
-                      a.user_id AS approved, a.id_hash
-               FROM users u LEFT JOIN registrations r ON r.user_id = u.id
-               LEFT JOIN login_access a ON a.user_id = u.id WHERE u.email = ?""", (email,),
+            """SELECT u.id, u.first_name, u.last_name, u.role, u.status, a.user_id AS approved, a.id_hash
+               FROM users u LEFT JOIN login_access a ON a.user_id = u.id WHERE u.email = ?""", (email,),
         ).fetchone()
-        if user:
-            if (user["status"] != "ACTIVE" or user["id_hash"] or not accounts.names_match(user, first, last)
-                    or (user["role"] != "USER" and user["id"] != actor["id"])):
-                abort(409, "This email is registered. Review the account in All users.")
-            if not user["approved"] and user["role"] == "USER":
-                if not user["submitted_hash"] or not accounts.matches_password(user["submitted_hash"], value):
-                    abort(409, "This email is registered. Review the account in All users.")
-                save_access(connection, user["id"], credentials)
-                return redirect(url_for("users.index", saved=1), code=303)
+        # This directory is now only for optional profile linking after No ID approval.
+        if (not user or user["status"] != "ACTIVE" or user["id_hash"]
+                or not accounts.names_match(user, first, last)
+                or not ((user["role"] == "USER" and user["approved"])
+                        or (user["role"] == "SUPER_ADMIN" and user["id"] == actor["id"]))):
+            abort(409, "Select a registered account approved without an ID.")
         result = connection.execute(
             """INSERT INTO student_directory(first_name, last_name, email, id_hash, masked_id)
                VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING""",
@@ -355,7 +350,7 @@ def no_id_permission(user_id):
 @roles_required("SUPER_ADMIN", "ADMIN")
 def access(user_id):
     mode = request.form.get("id_mode")
-    if mode not in ("id", "none", "pending", "submitted"):
+    if mode not in ("id", "none", "pending"):
         abort(400)
     credentials = None if mode == "pending" else (None, None)
     if mode == "id":
@@ -372,13 +367,8 @@ def access(user_id):
             abort(403)
         if mode == "id" and accounts.id_taken(connection, target["email"], request.form["student_id"]):
             abort(409, accounts.ID_CONFLICT)
-        if mode == "submitted":
-            submitted = connection.execute(
-                "SELECT submitted_hash, submitted_mask FROM registrations WHERE user_id = ?", (user_id,),
-            ).fetchone()
-            if not submitted or not submitted["submitted_hash"] or target["status"] != "ACTIVE":
-                abort(409, "This request is no longer pending.")
-            credentials = tuple(submitted)
+        if request.form.get("source") == "pending" and (target["approved"] or target["status"] != "ACTIVE"):
+            abort(409, "This request is no longer pending.")
         save_access(connection, user_id, credentials)
     endpoint = "users.center" if request.form.get("source") == "pending" else "users.index"
     return redirect(url_for(endpoint, saved=1), code=303)
@@ -458,7 +448,8 @@ def inbox():
            WHERE r.declined_at IS NULL ORDER BY r.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
     ).fetchall()
     registrations = db().execute(
-        """SELECT u.id, u.first_name, u.last_name, u.email, u.created_at, r.matched, r.submitted_mask"""
+        """SELECT u.id, u.first_name, u.last_name, u.email, u.created_at, u.role, u.status,
+                  EXISTS(SELECT 1 FROM login_access a WHERE a.user_id = u.id) AS approved"""
         + UNREAD_REGISTRATIONS + " ORDER BY u.id DESC LIMIT 25 OFFSET ?",
         (g.user["id"], (page - 1) * 25),
     ).fetchall()

@@ -22,8 +22,12 @@
     </details>
     {% endif %}
     {% if view != 'admins' %}
-    <a class="button button-outline" href="{{ url_for('users.students') }}">{{ tr('Student directory') }}</a>
+    {% if view == 'pending' %}
+    <p class="muted">{{ tr('Review each registration and enter the verified student ID to enable login. Only approve access without an ID when permitted.') }}</p>
+    {% else %}
+    {% if has_entries %}<a class="button button-outline" href="{{ url_for('users.students') }}">{{ tr('Unmatched directory entries') }}</a>{% endif %}
     <p class="muted">{{ tr('Select a name to review access. Pending accounts cannot log in.') }}</p>
+    {% endif %}
     {% if not can_approve %}<p class="notice">{{ tr('You can review No ID requests. Granting access without a request requires Super Admin permission.') }}</p>{% endif %}
     {% endif %}
     {% if users %}
@@ -35,13 +39,23 @@
                     <tr>
                         <td><a href="{{ url_for('users.detail', user_id=user.id) }}">{{ user.first_name }} {{ user.last_name }}</a><small>{{ user.email }}</small></td>
                         <td><span class="access-badge">{{ tr('Declined') if user.declined_at else tr('No ID requested') if user.request_id else user.masked_id or tr('No ID' if user.approved or user.role == 'SUPER_ADMIN' else 'Pending') }}</span>
-                            {% if user.submitted_mask %}<small>{{ tr('Submitted ID') }} · {{ user.submitted_mask }}</small>{% endif %}
                         </td>
                         <td>{{ tr(user.role) }}</td>
                         <td>{{ tr(user.status) }}</td>
                         <td><div class="actions">
                             {% if user.role == 'USER' and user.status == 'ACTIVE' %}
+                            {% if view == 'pending' %}
+                            <form class="registration-approval" method="post" action="{{ url_for('users.access', user_id=user.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="source" value="pending">
+                                <input type="hidden" name="id_mode" value="id">
+                                <input type="password" name="student_id" autocomplete="off" minlength="4" maxlength="64" required
+                                       placeholder="{{ tr('Student ID') }}" aria-label="{{ tr('Student ID') }} · {{ user.email }}">
+                                <button>{{ tr('Add ID and approve') }}</button>
+                            </form>
+                            {% else %}
                             <a class="button button-outline" href="{{ url_for('users.detail', user_id=user.id, mode='id', _anchor='access') }}">{{ tr('Require ID') }}</a>
+                            {% endif %}
                             {% if user.request_id and not user.declined_at %}
                             {{ no_id_actions(user, view) }}
                             {% elif can_approve and (not user.approved or user.masked_id) %}

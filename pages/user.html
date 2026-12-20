@@ -16,21 +16,13 @@
         <dt>{{ tr('Last login (UTC)') }}</dt><dd>{{ account.last_login or tr('Never') }}</dd>
     </dl>
     {% if account.role == 'USER' %}
-    {% if account.submitted_mask and account.status == 'ACTIVE' %}
-    <form class="registration-id" action="{{ url_for('users.access', user_id=account.id) }}" method="post"
-          data-confirm="{{ tr('Approve the submitted ID after verifying this student’s identity?') }} {{ account.email }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <strong>{{ tr('Submitted ID') }} · {{ account.submitted_mask }}</strong>
-        <p>{{ tr('No automatic match. Verify this student’s identity before approving.') }}</p>
-        <button name="id_mode" value="submitted">{{ tr('Approve submitted ID') }}</button>
-    </form>
-    {% endif %}
     {% if account.request_id and not account.declined_at %}
     <p class="notice">{{ tr('Waiting for approval to log in without a student ID') }}</p>
     {{ no_id_actions(account, 'pending') }}
     {% endif %}
     <form class="account-form" method="post" action="{{ url_for('users.access', user_id=account.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if not account.approved %}<input type="hidden" name="source" value="pending">{% endif %}
         <fieldset class="access-choice" id="access">
             <legend>{{ tr('Login access') }}</legend>
             <label><input type="radio" name="id_mode" value="id" required {% if not can_approve or request.args.get('mode') == 'id' %}checked{% endif %}>{{ tr('Require ID') }}</label>
@@ -73,5 +65,19 @@
     </form>
     {% endif %}
     {{ deletion_button(account) }}
+    {% if account.status == 'ACTIVE' and not account.masked_id and ((account.role == 'USER' and account.approved) or account.id == g.user.id and account.role == 'SUPER_ADMIN') %}
+    <details class="admin-appoint">
+        <summary>{{ tr('Offer an ID for profile linking') }}</summary>
+        <p>{{ tr('Users approved without an ID can link a matching entry from My profile.') }}</p>
+        <form class="account-form" method="post" action="{{ url_for('users.students') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="first_name" value="{{ account.first_name }}">
+            <input type="hidden" name="last_name" value="{{ account.last_name }}">
+            <input type="hidden" name="email" value="{{ account.email }}">
+            <label>{{ tr('Student ID') }}<input type="password" name="student_id" minlength="4" maxlength="64" autocomplete="off" required></label>
+            <button>{{ tr('Add student ID') }}</button>
+        </form>
+    </details>
+    {% endif %}
 </section>
 {% endblock %}

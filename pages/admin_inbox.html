@@ -24,9 +24,12 @@
     {% for item in registrations %}
     <article class="admin-alert">
         <div>
-            <span class="access-badge">{{ tr('ID matched at registration' if item.matched else 'Registered without an automatic match') }}</span>
+            <span class="access-badge">{{ tr('Registration request') }}</span>
             <h3><a href="{{ url_for('users.detail', user_id=item.id) }}">{{ item.first_name }} {{ item.last_name }}</a></h3>
-            <p>{{ item.email }}{% if item.submitted_mask %} · {{ item.submitted_mask }}{% endif %}</p>
+            <p>{{ item.email }}</p>
+            {% if item.role == 'USER' and item.status == 'ACTIVE' and not item.approved %}
+            <a class="button button-outline" href="{{ url_for('users.detail', user_id=item.id, mode='id', _anchor='access') }}">{{ tr('Review registration') }}</a>
+            {% endif %}
             <small>{{ item.created_at }} UTC</small>
         </div>
         <form method="post" action="{{ url_for('users.read_registration', user_id=item.id) }}">

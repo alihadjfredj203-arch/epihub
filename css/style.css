@@ -629,6 +629,8 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-tabs a[aria-current]{background:var(--brand-dark);color:white;border-color:var(--brand-dark)}
 .admin-directory small{display:block}
 .admin-directory .actions{gap:.4rem}
+.registration-approval{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;flex-basis:100%}
+.registration-approval input[type=password]{width:10rem;max-width:100%;min-height:38px;padding:.45rem .65rem;font-size:.875rem}
 .admin-directory :is(button,.button){min-height:38px;font-size:.8rem;padding:.45rem .65rem}
 @media(max-width:850px){
     .admin-bar>.public-width,.admin-main{width:calc(100% - 1.5rem)}

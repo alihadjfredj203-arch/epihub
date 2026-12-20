@@ -19,21 +19,17 @@ def register():
 
     try:
         fields = accounts.profile_fields(request.form)
-        submitted = request.form.get("student_id", "").strip()
-        if submitted:
-            submitted = accounts.student_id(submitted)
         encoded = accounts.password_hash(request.form.get("password", ""))
         with write_transaction() as connection:
-            matched = accounts.register_student(connection, fields, encoded, submitted)
+            accounts.register_student(connection, fields, encoded)
     except accounts.InvalidAccount as error:
-        status = 409 if str(error) == accounts.ID_CONFLICT else 400
-        return render_template("auth.html", mode="register", values=request.form, error=str(error)), status
+        return render_template("auth.html", mode="register", values=request.form, error=str(error)), 400
     except sqlite3.IntegrityError as error:
         if not accounts.is_duplicate_email(error):
             raise
         return render_template("auth.html", mode="register", values=request.form,
                                error="This email address is unavailable."), 409
-    return redirect(url_for("auth.login", registered="matched" if matched else "pending"), code=303)
+    return redirect(url_for("auth.login", registered="pending"), code=303)
 
 
 @bp.errorhandler(403)
@@ -88,10 +84,9 @@ def login():
     if g.user is not None:
         return redirect(url_for("dashboard"))
     if request.method == "GET":
-        notice = {
-            "matched": "Account created. Your student ID matched. Log in as a user with your ID.",
-            "pending": "Account created. Waiting for admin approval. Your details could not be verified automatically.",
-        }.get(request.args.get("registered"))
+        notice = None
+        if request.args.get("registered") == "pending":
+            notice = "Account created. Waiting for admin approval. You can log in once an admin adds your student ID or approves access without one."
         if request.args.get("deleted") == "1":
             notice = "Account deleted."
         if request.args.get("reset") == "1":
