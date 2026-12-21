@@ -37,7 +37,8 @@ class AccountTests(unittest.TestCase):
     def register(self, email=STUDENT, approved=True, **fields):
         result = self.post("/register", self.token("/register"), **{
             "email": email, "first_name": "Sam", "last_name": "River",
-            "phone_number": "+33 123456789", "password": PASSWORD, **fields,
+            "phone_number": "+33 123456789", "password": PASSWORD,
+            "confirmation": fields.get("password", PASSWORD), **fields,
         })
 
         if approved and result.status_code == 303:
@@ -59,6 +60,27 @@ class AccountTests(unittest.TestCase):
                 args=["init-super-admin"], input=f"Campus\nOwner\n{OWNER}\n",
             )
         self.assertEqual(result.exit_code, 0, result.output)
+
+    def test_registration_confirmation(self):
+        self.assertIn(b'name="confirmation"', self.client.get("/register").data)
+        for confirmation in (None, "", NEW_PASSWORD):
+            response = self.register(confirmation=confirmation)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(b"Passwords did not match.", response.data)
+            self.assertNotIn(PASSWORD.encode(), response.data)
+            self.assertIsNone(self.row())
+
+    def test_first_login_tour(self):
+        self.register()
+        self.login()
+        self.assertIn(b"data-tour-pending", self.client.get(DASHBOARD).data)
+        self.assertEqual(self.client.post("/tour/dismiss").status_code, 403)
+        self.assertEqual(self.post("/tour/dismiss", self.token(DASHBOARD)).status_code, 204)
+        self.post("/logout", self.token(DASHBOARD))
+        self.login()
+        dashboard = self.client.get(DASHBOARD).data
+        self.assertNotIn(b"data-tour-pending", dashboard)
+        self.assertIn(b"data-tour-open", dashboard)
 
     def test_registration_login_logout_and_protected_routes(self):
         for page in (DASHBOARD, "/pages/marketplace.html", "/profile", "/users"):

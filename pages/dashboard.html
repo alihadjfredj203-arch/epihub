@@ -19,7 +19,10 @@
             <p class="eyebrow">{{ tr('EPI Educational Group · Student dashboard') }}</p>
             <h1>{{ tr('Welcome back,') }} {{ g.user.first_name }} {{ g.user.last_name }}!</h1>
             <p>{{ tr('Your campus. One hub.') }}</p>
-            <a class="button button-light" href="#schedule">{{ tr('View my schedule') }} {{ icon('arrow') }}</a>
+            <div class="actions">
+                <a class="button button-light" href="#schedule">{{ tr('View my schedule') }} {{ icon('arrow') }}</a>
+                <button type="button" data-tour-open aria-haspopup="dialog" hidden>{{ icon('compass') }} {{ tr('Campus tour') }}</button>
+            </div>
         </div>
         <a class="photo-credit" href="https://www.episup.com/fr/photos/auditorium">EPI Sup · Auditorium</a>
     </section>
@@ -264,6 +267,8 @@
     </section>
     <noscript><p class="notice">{{ tr('Enable JavaScript to use the personal wallet and schedule.') }}</p></noscript>
 </div>
+{% include "tour.html" %}
+<script src="{{ url_for('js', filename='tour.js') }}" defer></script>
 <script src="{{ url_for('js', filename='script.js', v='3') }}" defer></script>
 <script src="{{ url_for('js', filename='library.js') }}" defer></script>
 <script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>

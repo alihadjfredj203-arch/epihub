@@ -19,7 +19,7 @@ def register():
 
     try:
         fields = accounts.profile_fields(request.form)
-        encoded = accounts.password_hash(request.form.get("password", ""))
+        encoded = confirmed_password_hash()
         with write_transaction() as connection:
             accounts.register_student(connection, fields, encoded)
     except accounts.InvalidAccount as error:
@@ -147,6 +147,11 @@ def login():
         )
         if consumed.rowcount != 1:
             abort(403)
+        if portal == "user":
+            connection.execute(
+                "INSERT INTO pending_tours(user_id) SELECT id FROM users WHERE id = ? AND last_login IS NULL",
+                (candidate["id"],),
+            )
         changed = connection.execute(
             """UPDATE users SET last_login = CURRENT_TIMESTAMP
                WHERE id = ? AND password_hash = ? AND status = 'ACTIVE'""",
@@ -156,6 +161,15 @@ def login():
             abort(403)
         start_login(connection, candidate, portal, verified_id)
     return redirect(url_for("users.center" if portal == "admin" else "dashboard"), code=303)
+
+
+@bp.post("/tour/dismiss")
+@login_required
+def dismiss_tour():
+    with write_transaction() as connection:
+        user = require_current_user(connection)
+        connection.execute("DELETE FROM pending_tours WHERE user_id = ?", (user["id"],))
+    return "", 204
 
 
 @bp.post("/logout")
@@ -204,6 +218,13 @@ def verify_code():
                            wait=max(0, row["resend_at"] - int(time.time()))), 400 if error else 200
 
 
+def confirmed_password_hash():
+    password = request.form.get("password", "")
+    if password != request.form.get("confirmation"):
+        raise accounts.InvalidAccount("Passwords did not match.")
+    return accounts.password_hash(password)
+
+
 @bp.route("/forgot-password/reset", methods=["GET", "POST"])
 def reset_password():
     if not recovery.authorized(recovery.current()):
@@ -211,10 +232,7 @@ def reset_password():
     if request.method == "GET":
         return render_template("recovery.html", step=3)
     try:
-        password = request.form.get("password", "")
-        if password != request.form.get("confirmation"):
-            raise accounts.InvalidAccount("Passwords did not match.")
-        encoded = accounts.password_hash(password)
+        encoded = confirmed_password_hash()
     except accounts.InvalidAccount as error:
         return render_template("recovery.html", step=3, error=str(error)), 400
     if not recovery.reset(encoded):

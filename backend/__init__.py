@@ -95,7 +95,8 @@ def create_app(config=None):
         exchange_count = db().execute(
             "SELECT COUNT(*) FROM proposals WHERE recipient_id = ? AND status = 'PENDING'", (user_id,),
         ).fetchone()[0]
-        return render_template("dashboard.html", recent=recent, exchange_count=exchange_count,
+        tour_pending = db().execute("SELECT 1 FROM pending_tours WHERE user_id = ?", (user_id,)).fetchone()
+        return render_template("dashboard.html", recent=recent, exchange_count=exchange_count, tour_pending=tour_pending,
                                library=resources.catalogue(user_id))
 
     @app.get("/assets/<path:filename>")

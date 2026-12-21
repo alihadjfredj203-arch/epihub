@@ -39,7 +39,7 @@ class ModuleTests(unittest.TestCase):
         email = f"{name}@example.com"
         response = self.post(client, "/register", self.token(client, "/register"),
                              first_name=name.title(), last_name="Student", email=email,
-                             phone_number=phone, password=PASSWORD)
+                             phone_number=phone, password=PASSWORD, confirmation=PASSWORD)
         self.assertEqual(response.status_code, 303)
         with self.app.app_context(), db() as connection:
             connection.execute("INSERT INTO login_access(user_id) SELECT id FROM users WHERE email = ?", (email,))

@@ -40,7 +40,13 @@
                    {% else %}autocomplete="current-password"{% endif %}>
         </label>
         {% if registering %}
-        <p id="password-help">{{ tr('Use at least 15 characters.') }}</p>
+        <small id="password-help">{{ tr('Use at least 15 characters.') }}</small>
+        <label>{{ tr('Confirm your password') }}
+            <input type="password" name="confirmation" autocomplete="new-password" required
+                   minlength="15" maxlength="128" aria-describedby="password-match">
+        </label>
+        <small id="password-match" role="status"></small>
+        <script src="{{ url_for('js', filename='registration.js') }}" defer></script>
         {% else %}
         {% set choice = values.get('id_mode') %}
         <fieldset class="access-choice" id="loginIdChoice">

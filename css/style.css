@@ -150,6 +150,11 @@ td{overflow-wrap:anywhere}
 .auth-layout .account-card{margin:0}
 .account-card h1,.account-card h2{margin-bottom:.8rem}
 .account-card .account-form{margin:1rem 0}
+#password-help,#password-match{margin-top:-.4rem}
+#password-match:empty{display:none}
+#password-match{color:var(--green)}
+.account-form input[name=confirmation][aria-invalid=true]{border-color:var(--accent)}
+.account-form label:has([aria-invalid=true])+#password-match{color:var(--accent)}
 .account-card>p{margin:.5rem 0}
 .account-card dl{display:grid;gap:.2rem}
 .account-card dt{font-weight:700}
@@ -225,6 +230,43 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .dashboard-hero h1{font-size:clamp(1.75rem,3.1vw,2.65rem);margin:.35rem 0;overflow-wrap:anywhere}
 .dashboard-hero p:not(.eyebrow){color:#f5eef2;margin-bottom:.9rem}
 .dashboard-hero .eyebrow{color:#ffc3cc}
+.dashboard-hero [data-tour-open],.campus-tour [data-skip]{background:#26081766;border-color:#ffffff85;color:white}
+.dashboard-hero [data-tour-open]:hover,.campus-tour [data-skip]:hover{background:var(--brand-dark)}
+html:has(.campus-tour[open]){overflow:hidden}
+.campus-tour{
+    --pad:clamp(1rem,4vw,1.75rem);
+    width:min(590px,95vw);max-height:92dvh;padding:0;border:0;border-radius:22px;
+    color:var(--ink);background:var(--surface);box-shadow:0 24px 90px #16041155;
+}
+.campus-tour::backdrop{background:#170c1bd1;backdrop-filter:blur(4px)}
+.campus-tour header,.campus-tour footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:1rem var(--pad)}
+.campus-tour header{
+    min-height:clamp(100px,20vh,155px);align-items:flex-start;color:white;
+    background:linear-gradient(120deg,#380a1bf5,#93142770),var(--campus) center 44% / cover;
+}
+.campus-tour header span{font:750 .9rem/1.45 var(--heading);padding-top:.65rem}
+.campus-tour [data-skip]{flex:none;font-size:.79rem;padding:.45rem .65rem}
+.tour-route{display:grid;grid-template-columns:repeat(9,1fr);align-items:center;padding:0 var(--pad);margin-top:-22px}
+.tour-route button{justify-self:center;padding:0;width:min(100%,44px);border:2px solid var(--surface);border-radius:50%;background:var(--soft);color:var(--muted);box-shadow:0 3px 9px #20051224}
+.tour-route button:hover{background:var(--tint);color:var(--accent)}
+.tour-route button[aria-pressed=true]{color:white;background:var(--brand);transform:translateY(-5px)}
+.campus-tour section{padding:var(--pad);min-height:16rem}
+.campus-tour h2{margin:.5rem 0 .75rem}
+.campus-tour h2+p{color:var(--muted)}
+.campus-tour .text-link{margin-top:.85rem}
+.campus-tour footer{border-top:1px solid var(--line);background:var(--soft)}
+.campus-tour footer button{min-width:6.5rem}
+.campus-tour button:disabled{cursor:default;opacity:.45}
+@media(max-width:490px){
+    .tour-route{padding:0 .45rem;margin-top:-16px}
+    .tour-route button{min-height:0;aspect-ratio:1}
+    .tour-route .icon{width:17px;height:17px}
+    .campus-tour section{min-height:18rem}
+}
+@media(prefers-reduced-motion:no-preference){
+    .campus-tour section{animation:tour-enter .22s ease-out}
+    @keyframes tour-enter{from{opacity:0;transform:translateY(6px)}}
+}
 .photo-credit{position:absolute;bottom:.5rem;right:.65rem;color:#fff;background:#211b23d9;padding:.15rem .38rem;border-radius:4px;font-size:.68rem}
 .dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .activity-list li{display:flex;gap:.42rem;align-items:flex-start;min-height:2.4rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere}
