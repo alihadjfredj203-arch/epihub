@@ -32,14 +32,15 @@
     <form method="post" action="{{ url_for('places.create') }}" enctype="multipart/form-data" class="module-form panel" id="place-form" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <h2>{{ tr('Recommend a place') }}</h2>
-        <p>{{ tr('Tap the map to drop a pin or enter coordinates below.') }}</p>
+        <p>{{ tr('Tap the map or paste coordinates from Google Maps.') }}</p>
         <label>{{ tr('Coordinates') }}
-            <input required name="coordinates" maxlength="64" placeholder="35.8256, 10.63699" autocomplete="off">
+            <input required name="coordinates" maxlength="64" data-dms="{{ dms_pattern }}"
+                   placeholder="35°54'12.6&quot;N 10°32'37.5&quot;E" autocomplete="off">
         </label>
         <div class="field-grid">
             <label>{{ tr('Place name') }}<input required name="name" maxlength="90"></label>
             <label>{{ tr('Category') }}<select name="category">{% for c in categories %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select></label>
-            <label>{{ tr('Address or neighborhood') }}<input required name="area" maxlength="120"></label>
+            <label>{{ tr('Address or neighborhood (optional)') }}<input name="area" maxlength="120"></label>
             <label>{{ tr('Optional photo') }} · JPEG, PNG, WebP · 4 MB<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
         </div>
         <label>{{ tr('Why do you recommend it?') }}<textarea required name="description" maxlength="600"></textarea></label>
@@ -56,7 +57,7 @@
             <div class="place-body">
                 <h3>{{ p.name }}</h3>
                 {{ score(p) }}
-                <p class="muted">{{ icon('location') }} {{ p.area }}</p>
+                {% if p.area %}<p class="muted">{{ icon('location') }} {{ p.area }}</p>{% endif %}
                 <p class="place-copy">{{ p.description }}</p>
                 <div class="actions">
                     <button class="button-outline" type="button">{{ tr('Show on map') }}</button>
@@ -73,7 +74,7 @@
     <div class="section-head"><h2 id="place-title">{{ selected.name }}</h2>
         <a class="button button-outline" href="{{ url_for('places.index', _anchor='place-' ~ selected.id) }}">{{ tr('Close') }}</a>
     </div>
-    <p class="muted">{{ icon('location') }} {{ selected.area }} · {{ tr(selected.category) }}</p>
+    <p class="muted">{% if selected.area %}{{ icon('location') }} {{ selected.area }} · {% endif %}{{ tr(selected.category) }}</p>
     <p>{{ selected.description }}</p>
     {{ score(selected) }}
     {% set mine = reviews|selectattr('mine')|first %}

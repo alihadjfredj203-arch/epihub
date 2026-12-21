@@ -10,9 +10,30 @@ bp = Blueprint("places", __name__, url_prefix="/places")
 CATEGORIES = ("Restaurants", "Cafés", "Entertainment", "Advertising spots", "Landscapes", "Other")
 
 
-def field(name, limit):
+# Shared with the map preview. Each angle captures degrees, minutes and seconds.
+ANGLE = r"""([0-9]{1,3})\s*°\s*([0-5]?[0-9])\s*['′’]\s*([0-5]?[0-9](?:\.[0-9]+)?)\s*["″”]\s*"""
+DMS = rf"{ANGLE}([NS])\s*,?\s*{ANGLE}([EW])\s*\*?"
+
+
+def decimal_degrees(degrees, minutes, seconds, direction):
+    angle = int(degrees) + int(minutes) / 60 + float(seconds) / 3600
+    return -angle if direction in "SW" else angle
+
+
+def parse_coordinates(value):
+    dms = re.fullmatch(DMS, value.upper())
+    if dms:
+        parts = dms.groups()
+        return decimal_degrees(*parts[:4]), decimal_degrees(*parts[4:])
+    pair = re.fullmatch(r"([+-]?[0-9]+(?:\.[0-9]+)?)\s*,\s*([+-]?[0-9]+(?:\.[0-9]+)?)", value)
+    if not pair:
+        abort(400, "Paste Google Maps coordinates or enter a decimal pair.")
+    return tuple(map(float, pair.groups()))
+
+
+def field(name, limit, *, required=True):
     value = request.form.get(name, "").strip()
-    if not value or len(value) > limit or "\x00" in value:
+    if (required and not value) or len(value) > limit or "\x00" in value:
         abort(400, "Check the required fields and their lengths.")
     return value
 
@@ -39,21 +60,17 @@ def index():
             (g.user["id"], place_id),
         ).fetchall()
     return render_template("places.html", places=places, categories=CATEGORIES,
-                           selected=selected, reviews=reviews)
+                           selected=selected, reviews=reviews, dms_pattern=DMS)
 
 
 @bp.post("")
 @login_required
 def create():
     category = field("category", 40)
-    pair = re.fullmatch(r"([+-]?[0-9]+(?:\.[0-9]+)?)\s*,\s*([+-]?[0-9]+(?:\.[0-9]+)?)",
-                        field("coordinates", 64))
-    if not pair:
-        abort(400, "Enter coordinates like 35.8256, 10.63699.")
-    lat, lng = map(float, pair.groups())
+    lat, lng = parse_coordinates(field("coordinates", 64))
     if category not in CATEGORIES or not (-90 <= lat <= 90 and -180 <= lng <= 180):
         abort(400, "Choose a category and valid coordinates.")
-    values = (field("name", 90), category, field("area", 120), field("description", 600),
+    values = (field("name", 90), category, field("area", 120, required=False), field("description", 600),
               lat, lng, prepare_image(request.files.get("photo")))
     with write_transaction() as connection:
         require_current_user(connection)

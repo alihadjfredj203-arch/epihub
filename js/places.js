@@ -83,15 +83,31 @@
         coordinates.setCustomValidity("");
         draft.setLatLng(point).addTo(map);
     });
+    const dmsPattern = new RegExp("^" + coordinates.dataset.dms + "$", "i");
+    function decimalDegrees(degrees, minutes, seconds, direction) {
+        const angle = Number(degrees) + minutes / 60 + seconds / 3600;
+        return /[SW]/i.test(direction) ? -angle : angle;
+    }
+
+    function readCoordinates() {
+        const text = coordinates.value.trim();
+        const dms = text.match(dmsPattern);
+        const decimal = text.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+        if (!dms && !decimal) return null;
+        const [lat, lng] = dms
+            ? [decimalDegrees(...dms.slice(1, 5)), decimalDegrees(...dms.slice(5))]
+            : decimal.slice(1).map(Number);
+        return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lat, lng] : null;
+    }
     coordinates.addEventListener("input", () => {
-        const pair = coordinates.value.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
-        const valid = pair && Math.abs(pair[1]) <= 90 && Math.abs(pair[2]) <= 180;
-        coordinates.setCustomValidity(valid ? "" : tr("Enter coordinates like 35.8256, 10.63699."));
-        if (!valid) draft.remove();
+        const point = readCoordinates();
+        coordinates.setCustomValidity(point ? "" : tr("Paste Google Maps coordinates or enter a decimal pair."));
+        if (!point) draft.remove();
     });
     coordinates.addEventListener("change", () => {
-        if (!coordinates.validity.valid) return;
-        draft.setLatLng(coordinates.value.split(",").map(Number)).addTo(map);
-        map.panTo(draft.getLatLng());
+        const point = readCoordinates();
+        if (!point) return;
+        draft.setLatLng(point).addTo(map);
+        map.panTo(point);
     });
 })();

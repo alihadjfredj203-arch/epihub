@@ -56,6 +56,22 @@ class ModuleTests(unittest.TestCase):
         for path in ("/places", "/places/1/reviews"):
             self.assertEqual(self.post(guest, path, token).status_code, 401)
 
+    def test_google_maps_coordinates_without_address(self):
+        author = self.student("mall")
+        token = self.token(author, "/places")
+        data = dict(name="Mall of Sousse", category="Other", description="Very good")
+        for coordinates in ("35°54'12.6\"N 10°32'37.5\"E*", "35°54′12.6″S, 10°32′37.5″W"):
+            result = self.post(author, "/places", token, coordinates=coordinates, **data)
+            self.assertEqual(result.status_code, 303)
+            with self.app.app_context():
+                place = db().execute("SELECT * FROM places ORDER BY id DESC LIMIT 1").fetchone()
+                sign = 1 if "N" in coordinates else -1
+                self.assertAlmostEqual(place["latitude"], sign * 35.9035)
+                self.assertAlmostEqual(place["longitude"], sign * 10.54375)
+                self.assertEqual(place["area"], "")
+        for invalid in ("35°60′12″N 10°32′37″E", "35°54′60″N 10°32′37″E", "90°01′00″N 10°32′37″E"):
+            self.assertEqual(self.post(author, "/places", token, coordinates=invalid, **data).status_code, 400)
+
     def test_places_coordinates_and_student_reviews(self):
         author = self.student("author")
         self.assertIn(b'class="service-card" href="/places"', author.get(DASHBOARD).data)
