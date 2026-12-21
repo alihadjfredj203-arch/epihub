@@ -385,6 +385,9 @@ function openEvent(event) {
     element("editScope").querySelector("select").value = "one";
     eventFields(fields, {...event}, false);
     statusText("eventError", "");
+    const form = element("editEvent");
+    form.dataset.draftId = event.id;
+    form.dispatchEvent(new Event("draft:open"));
     editor.showModal();
 }
 
@@ -399,6 +402,7 @@ async function editOccurrence(action) {
         await persist({action, id:currentEvent.id, series, event:item});
         if (action === "edit") selected = asDate(item.date);
         updateCalendar();
+        element("editEvent").dispatchEvent(new Event("draft:clear"));
         editor.close();
     } catch (error) {
         statusText("eventError", error.message);

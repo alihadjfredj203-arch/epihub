@@ -36,7 +36,7 @@
             </div>
         </div>
     </section>
-    <form class="account-form" id="editProfile" method="post" action="{{ url_for('users.profile') }}">
+    <form data-draft="first_name last_name email phone_number" class="account-form" id="editProfile" method="post" action="{{ url_for('users.profile') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% include "profile_fields.html" %}
         <button type="submit">{{ tr('Save profile') }}</button>
@@ -70,7 +70,7 @@
     </div>
     {% else %}
     <p class="muted">{{ tr('No student ID linked. Your ID, name and email must match the student directory. Linking an ID signs out other devices.') }}</p>
-    <form class="account-form" method="post" action="{{ url_for('users.link_student_id') }}">
+    <form data-draft="student_id" class="account-form" method="post" action="{{ url_for('users.link_student_id') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>{{ tr('Student ID') }}<input name="student_id" type="password" autocomplete="off" maxlength="64" required></label>
         <button>{{ tr('Add student ID') }}</button>

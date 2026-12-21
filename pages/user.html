@@ -20,7 +20,7 @@
     <p class="notice">{{ tr('Waiting for approval to log in without a student ID') }}</p>
     {{ no_id_actions(account, 'pending') }}
     {% endif %}
-    <form class="account-form" method="post" action="{{ url_for('users.access', user_id=account.id) }}">
+    <form data-draft="student_id" class="account-form" method="post" action="{{ url_for('users.access', user_id=account.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if not account.approved %}<input type="hidden" name="source" value="pending">{% endif %}
         <fieldset class="access-choice" id="access">
@@ -69,7 +69,7 @@
     <details class="admin-appoint">
         <summary>{{ tr('Offer an ID for profile linking') }}</summary>
         <p>{{ tr('Users approved without an ID can link a matching entry from My profile.') }}</p>
-        <form class="account-form" method="post" action="{{ url_for('users.students') }}">
+        <form data-draft="student_id" data-draft-id="{{ account.id }}" class="account-form" method="post" action="{{ url_for('users.students') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="first_name" value="{{ account.first_name }}">
             <input type="hidden" name="last_name" value="{{ account.last_name }}">

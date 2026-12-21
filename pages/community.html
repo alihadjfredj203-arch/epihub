@@ -16,7 +16,7 @@
 {% macro report(post, comment=None) %}
 <details class="report-form">
     <summary>{{ icon('flag') }} {{ tr('Report') }}</summary>
-    <form method="post" action="{{ url_for('social.report', post_id=post.id, comment_id=comment.id if comment else None) }}">
+    <form data-draft="reason" method="post" action="{{ url_for('social.report', post_id=post.id, comment_id=comment.id if comment else None) }}">
         {{ token() }}
         <label>{{ tr('Report comment' if comment else 'Report post') }}
             <textarea name="reason" rows="2" required maxlength="500" placeholder="{{ tr('What happened?') }}"></textarea>
@@ -40,7 +40,7 @@
         <p>{{ tr('Visible to signed-in campus members') }}</p>
         <a href="{{ url_for('social.rules') }}">{{ tr('Community rules') }}</a>
     </header>
-    <form class="composer" method="post" enctype="multipart/form-data" action="{{ url_for('social.compose') }}">
+    <form data-draft="body" class="composer" method="post" enctype="multipart/form-data" action="{{ url_for('social.compose') }}">
         {{ token() }}
         <div class="post-line">
             {{ avatar(g.user) }}
@@ -115,7 +115,7 @@
         </div>
         {% endfor %}
         {% if older and thread %}<a href="{{ url_for('social.feed',post_id=post.id,_anchor='responses') }}">{{ tr('Latest comments') }}</a>{% endif %}
-        <form class="post-line" method="post" action="{{ url_for('social.comment', post_id=post.id) }}">
+        <form data-draft="body" class="post-line" method="post" action="{{ url_for('social.comment', post_id=post.id) }}">
             {{ token() }}
             <input name="body" required maxlength="1000" aria-label="{{ tr('Write a comment') }}" placeholder="{{ tr('Write a comment') }}">
             <button>{{ tr('Comment') }}</button>

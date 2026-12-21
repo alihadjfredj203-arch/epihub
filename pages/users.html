@@ -12,7 +12,7 @@
     <details class="admin-appoint">
         <summary>{{ tr('Add admin') }}</summary>
         <p>{{ tr('Use the full name and email of a registered account. For an existing admin this replaces their student ID.') }}</p>
-        <form class="account-form" action="{{ url_for('users.appoint') }}" method="post">
+        <form data-draft="name email student_id" class="account-form" action="{{ url_for('users.appoint') }}" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>{{ tr('Full name') }}<input name="name" maxlength="161" required></label>
             <label>{{ tr('Email') }}<input name="email" type="email" maxlength="254" required></label>
@@ -45,7 +45,7 @@
                         <td><div class="actions">
                             {% if user.role == 'USER' and user.status == 'ACTIVE' %}
                             {% if view == 'pending' %}
-                            <form class="registration-approval" method="post" action="{{ url_for('users.access', user_id=user.id) }}">
+                            <form data-draft="student_id" class="registration-approval" method="post" action="{{ url_for('users.access', user_id=user.id) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="source" value="pending">
                                 <input type="hidden" name="id_mode" value="id">

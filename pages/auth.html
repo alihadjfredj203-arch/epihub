@@ -17,7 +17,7 @@
     {% if registering %}<p class="muted">{{ tr('This creates a user account. Only the Super Admin can appoint administrators.') }}</p>{% endif %}
     {% if error %}<p class="account-error" role="alert">{{ tr(error) }}</p>{% endif %}
     {% if notice %}<p role="status" class="notice">{{ tr(notice) }}{% if waiting %}<br>{{ tr('Admins have been notified. Log in again once approved.') }}{% endif %}</p>{% endif %}
-    <form class="account-form" method="post">
+    <form class="account-form" method="post"{% if registering %} data-draft="first_name last_name email phone_number"{% endif %}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if registering %}
             {% include "profile_fields.html" %}

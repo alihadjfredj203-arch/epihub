@@ -78,7 +78,7 @@
             <div id="calendarDays" class="calendar-days" aria-label="{{ tr('Calendar dates') }}"></div>
             <div class="schedule-details">
                 <div><h3 id="selectedDate">{{ tr('Selected day') }}</h3><div id="dayEvents" class="day-events"></div></div>
-                <form id="scheduleForm" class="module-form">
+                <form data-draft="subject eventType eventTime room" id="scheduleForm" class="module-form">
                     <h3>{{ tr('Add a class or exam') }}</h3>
                     <div class="field-grid">
                         <label>{{ tr('Subject') }}<input id="subject" maxlength="100" required></label>
@@ -108,7 +108,7 @@
                 <div class="chart-line"><label for="rechargeMeter">{{ tr('Recharges') }} <strong id="recharges">—</strong></label><meter id="rechargeMeter" min="0" max="1" value="0"></meter></div>
                 <p class="muted"><span id="transactionCount">0</span> {{ tr('recorded transactions') }}</p>
             </article>
-            <form id="walletForm" class="panel module-form" method="post" action="{{ url_for('wallet.record') }}" data-import="{{ url_for('wallet.import_browser') }}">
+            <form data-draft="description type transactionSlider" id="walletForm" class="panel module-form" method="post" action="{{ url_for('wallet.record') }}" data-import="{{ url_for('wallet.import_browser') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <h3>{{ tr('Record a transaction') }}</h3>
                 <div class="field-grid">
@@ -267,9 +267,9 @@
     </section>
     <noscript><p class="notice">{{ tr('Enable JavaScript to use the personal wallet and schedule.') }}</p></noscript>
 </div>
-<script src="{{ url_for('js', filename='script.js', v='3') }}" defer></script>
-<script src="{{ url_for('js', filename='library.js') }}" defer></script>
+<script src="{{ url_for('js', filename='script.js', v='4') }}" defer></script>
+<script src="{{ url_for('js', filename='library.js', v='2') }}" defer></script>
 <script src="{{ url_for('js', filename='vendor/qrcode-2.0.4.js') }}" defer></script>
 <script src="{{ url_for('js', filename='payments.js', v='2') }}" defer></script>
-<script src="{{ url_for('js', filename='timetable.js', v='2') }}" defer></script>
+<script src="{{ url_for('js', filename='timetable.js', v='3') }}" defer></script>
 {% endblock %}

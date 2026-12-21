@@ -67,7 +67,9 @@
 </div>
 <dialog class="search-dialog" aria-labelledby="search-heading" data-search-dialog>
     <div class="section-head"><h2 id="search-heading">{{ tr('Search EPIHUB') }}</h2><form method="dialog"><button class="button button-outline">{{ tr('Close') }}</button></form></div>
-    <label>{{ tr('Find a page or search a module') }}<input type="search" placeholder="{{ tr('Schedule, books, marketplace…') }}" data-search-input></label>
+    <form data-draft="query" id="campusSearch" action="{{ url_for('dashboard') }}">
+        <label>{{ tr('Find a page or search a module') }}<input name="query" type="search" placeholder="{{ tr('Schedule, books, marketplace…') }}" data-search-input></label>
+    </form>
     <ul class="search-results" data-search-links>
         <li><a href="{{ url_for('dashboard') }}">{{ tr('Dashboard overview') }}</a></li>
         <li><a href="{{ url_for('dashboard', _anchor='schedule') }}">{{ tr('Schedule and classes') }}</a></li>

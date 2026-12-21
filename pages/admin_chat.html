@@ -14,11 +14,11 @@
     </div>
     <button type="button" id="jumpChat" hidden>{{ tr('New messages') }} ↓</button>
     <p role="status" id="chatStatus" hidden></p>
-    <form id="chatForm" action="{{ url_for('admin_chat.send') }}" data-read="{{ url_for('admin_chat.read') }}" method="post">
+    <form data-draft="body" id="chatForm" action="{{ url_for('admin_chat.send') }}" data-read="{{ url_for('admin_chat.read') }}" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <textarea name="body" rows="2" maxlength="2000" required aria-label="{{ tr('Message') }}" placeholder="{{ tr('Write a message…') }}"></textarea>
         <button type="submit">{{ tr('Send') }} {{ icon('arrow') }}</button>
     </form>
 </section>
-<script src="{{ url_for('js', filename='admin_chat.js', v='2') }}" defer></script>
+<script src="{{ url_for('js', filename='admin_chat.js', v='3') }}" defer></script>
 {% endblock %}

@@ -187,14 +187,16 @@ if (searchDialog) {
     }
     function openSearch() {
         if (searchDialog.open) return;
-        searchInput.value = "";
         filterSearch();
         searchDialog.showModal();
         searchInput.focus();
+        searchInput.select();
     }
     searchButton.addEventListener("click", openSearch);
+    searchInput.form.addEventListener("submit", event => event.preventDefault());
     searchInput.addEventListener("input", filterSearch);
     searchDialog.addEventListener("click", event => {
+        if (event.target.closest("a")) searchInput.form.reset();
         if (event.target === searchDialog || event.target.closest("a")) searchDialog.close();
     });
     document.addEventListener("keydown", event => {

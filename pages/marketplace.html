@@ -68,7 +68,7 @@
     <a class="market-alerts" href="{{ url_for('notifications.index', category='EXCHANGE') }}" aria-label="{{ tr('Exchange alerts') }}" title="{{ tr('Exchange alerts') }}">{{ icon('bell') }} <span>{{ tr('Exchange alerts') }}</span></a>
 </nav>
 {% if tab == 'publish' %}
-<form class="panel module-form publish-form" method="post" enctype="multipart/form-data" action="{{ url_for('exchange.publish') }}">
+<form data-draft="title description category condition" class="panel module-form publish-form" method="post" enctype="multipart/form-data" action="{{ url_for('exchange.publish') }}">
     <h2>{{ tr('Publish an item') }}</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>{{ tr('Item name') }}<input name="title" required maxlength="100"></label>
@@ -82,7 +82,7 @@
 </form>
 {% elif tab in ['explore', 'myItems'] %}
     {% if tab == 'explore' %}
-    <form class="market-search" role="search" action="{{ url_for('marketplace') }}" method="get">
+    <form data-draft="q" class="market-search" role="search" action="{{ url_for('marketplace') }}" method="get">
         {{ icon('search') }}
         <input type="search" aria-label="{{ tr('Search available items') }}" name="q" value="{{ query }}" maxlength="100" placeholder="{{ tr('Search items…') }}">
         <button type="submit">{{ tr('Search') }}</button>
@@ -104,7 +104,7 @@
                     {% if not item.exchanged %}<form action="{{ url_for('exchange.withdraw') }}" method="post" data-confirm="{{ tr('Withdraw this listing and close its pending proposals?') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="listing" value="{{ item.id }}"><button class="button button-outline" type="submit">{{ tr('Withdraw listing') }}</button></form>{% endif %}
                 {% elif own %}
                     <details class="proposal-details"><summary>{{ tr('Propose an exchange') }}</summary>
-                    <form class="module-form" action="{{ url_for('exchange.propose') }}" method="post">
+                    <form data-draft="offer" data-draft-id="{{ item.id }}" class="module-form" action="{{ url_for('exchange.propose') }}" method="post">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="listing" value="{{ item.id }}">
                         <label>{{ tr('Offer one of your items') }}<select name="offer" required>{% for offer in own %}<option value="{{ offer.id }}">{{ offer.title }}</option>{% endfor %}</select></label>
                         {{ contact_select() }}<button type="submit">{{ tr('Send proposal') }}</button>

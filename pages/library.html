@@ -80,7 +80,7 @@
         </div>
     </dialog>
     <dialog class="search-dialog" id="levelDialog" aria-labelledby="levelTitle">
-        <form class="module-form" method="post">
+        <form data-draft="level" data-draft-dynamic class="module-form" method="post">
             <h3 id="levelTitle"></h3>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>{{ tr('Intended level (optional)') }}
@@ -93,7 +93,7 @@
         </form>
     </dialog>
     <dialog class="search-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
-        <form class="module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
+        <form data-draft="title level subject kind visibility" class="module-form" method="post" action="{{ url_for('resources.upload') }}" enctype="multipart/form-data">
             <h3 id="uploadTitle">{{ tr('Add document') }}</h3>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label>{{ tr('Title') }}<input name="title" maxlength="100" required></label>

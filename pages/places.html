@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{{ url_for('assets', filename='leaflet/leaflet.css') }}">
 <link rel="stylesheet" href="{{ url_for('css', filename='places.css') }}">
 <script defer src="{{ url_for('assets', filename='leaflet/leaflet.js') }}"></script>
-<script defer src="{{ url_for('js', filename='places.js') }}"></script>
+<script defer src="{{ url_for('js', filename='places.js', v='2') }}"></script>
 {% endblock %}
 {% macro score(p) %}
 <div class="place-score">
@@ -29,7 +29,7 @@
     </div>
     <div id="place-map" aria-label="{{ tr('Map of Sousse') }}"></div>
     <p id="tile-error" class="notice" hidden>{{ tr('Map tiles unavailable. You can still browse places or enter coordinates manually.') }}</p>
-    <form method="post" action="{{ url_for('places.create') }}" enctype="multipart/form-data" class="module-form panel" id="place-form" hidden>
+    <form data-draft="coordinates name category area description" method="post" action="{{ url_for('places.create') }}" enctype="multipart/form-data" class="module-form panel" id="place-form" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <h2>{{ tr('Recommend a place') }}</h2>
         <p>{{ tr('Tap the map or paste coordinates from Google Maps.') }}</p>
@@ -78,7 +78,7 @@
     <p>{{ selected.description }}</p>
     {{ score(selected) }}
     {% set mine = reviews|selectattr('mine')|first %}
-    <form method="post" action="{{ url_for('places.review', place_id=selected.id) }}" class="module-form">
+    <form data-draft="stars comment" method="post" action="{{ url_for('places.review', place_id=selected.id) }}" class="module-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <fieldset class="rating"><legend>{{ tr('Your rating') }}</legend>
             {% for n in range(6) %}

@@ -591,6 +591,11 @@ const viewButtons = Array.from(document.querySelectorAll("[data-view]")).filter(
 let view = "week";
 let selected = new Date();
 const todayKey = dateKey(selected);
+const scheduleDraft = element("scheduleForm");
+scheduleDraft.addEventListener("draft:restore", () => {
+    selected = asDate(scheduleDraft.dataset.day);
+    updateCalendar();
+});
 
 function eventsOn(key) {
     return events.filter(event => event.date === key).sort((a, b) => a.time.localeCompare(b.time));
@@ -672,6 +677,10 @@ function updateCalendar(focusDay = false) {
         : `${shortDate.format(weekStart)} – ${shortDate.format(addDays(weekStart, 6))}, ${weekStart.getFullYear()}`;
     element("monthYear").textContent = title;
     element("selectedDate").textContent = fullDate.format(selected);
+    if (scheduleDraft.dataset.day !== currentKey) {
+        scheduleDraft.dataset.day = currentKey;
+        scheduleDraft.dispatchEvent(new Event("draft:context"));
+    }
 
     const entries = eventsOn(currentKey).map(event => {
         const card = create("article", null, "day-event");

@@ -70,6 +70,7 @@
             form.action = edit.dataset.url;
             form.elements.level.value = edit.dataset.level;
             element("levelTitle").textContent = edit.closest(".resource-card").querySelector("h3").textContent;
+            form.dispatchEvent(new Event("draft:open"));
             levelDialog.showModal();
             return;
         }

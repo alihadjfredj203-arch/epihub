@@ -167,7 +167,7 @@
         send.disabled = true;
         try {
             await post(form.action, {body:draft});
-            if (input.value === draft) input.value = "";
+            if (input.value === draft) form.reset();
             status.hidden = true;
             stream.scrollTop = stream.scrollHeight;
             refresh();

@@ -8,6 +8,9 @@
     const container = document.querySelector("#place-map");
     const form = document.querySelector("#place-form");
     const add = document.querySelector("#recommend");
+    form.addEventListener("draft:restore", () => {
+        if (!detail && form.hidden) add.click();
+    });
     const {coordinates} = form.elements;
     const map = L.map(container, {scrollWheelZoom: false}).setView([35.8256, 10.63699], 13);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -81,6 +84,7 @@
         const point = latlng.wrap();
         coordinates.value = point.lat.toFixed(6) + ", " + point.lng.toFixed(6);
         coordinates.setCustomValidity("");
+        coordinates.dispatchEvent(new Event("input", {bubbles: true}));
         draft.setLatLng(point).addTo(map);
     });
     const dmsPattern = new RegExp("^" + coordinates.dataset.dms + "$", "i");
