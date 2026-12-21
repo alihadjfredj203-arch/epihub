@@ -24,8 +24,8 @@ def expiry(start, stage):
 
 def latest(conn, user_id):
     return conn.execute(
-        """SELECT stage, state, ends_at FROM community_bans
-           WHERE user_id=? AND state!='declined' ORDER BY stage DESC LIMIT 1""", (user_id,)
+        """SELECT stage, state, ends_at FROM community_bans b JOIN users u ON u.id=b.user_id
+           WHERE b.user_id=? AND u.role!='SUPER_ADMIN' AND state!='declined' ORDER BY stage DESC LIMIT 1""", (user_id,)
     ).fetchone()
 
 
@@ -37,6 +37,8 @@ def active(conn, user_id):
 
 
 def next_action(conn, item):
+    if item["protected"]:
+        return None, None
     if conn.execute(
         "SELECT 1 FROM community_bans WHERE publication=? AND comment IS ?",
         (item["publication"], item["comment"]),
@@ -52,6 +54,8 @@ def next_action(conn, item):
 
 
 def issue(conn, item, actor, expected_stage):
+    if item["protected"]:
+        abort(403)
     message, stage = next_action(conn, item)
     if message or stage != expected_stage:
         abort(409, message or "The ban duration has changed. Review the report again.")
@@ -72,7 +76,8 @@ def issue(conn, item, actor, expected_stage):
 def review(conn, ban_id, actor, approve):
     row = conn.execute(
         """UPDATE community_bans SET state=?, decided_by=?, started_at=?
-           WHERE id=? AND state='pending' AND stage=4 RETURNING user_id""",
+           WHERE id=? AND state='pending' AND stage=4
+           AND user_id NOT IN (SELECT id FROM users WHERE role='SUPER_ADMIN') RETURNING user_id""",
         ("active" if approve else "declined", actor["id"], str(now_utc()) if approve else None, ban_id),
     ).fetchone()
     if not row:

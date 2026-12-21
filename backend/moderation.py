@@ -9,9 +9,16 @@ from .users import admin_actor
 bp = Blueprint("moderation", __name__, url_prefix="/admin/reports")
 admin_required = roles_required("ADMIN", "SUPER_ADMIN")
 
-# Hidden items have their own IDs so an old report cannot act on a later decision.
-QUEUE = """SELECT id,publication,comment,reason,created_at FROM content_reports WHERE resolved_by IS NULL"""
-HIDDEN = """SELECT id,publication,comment,reason,created_at FROM community_hidden"""
+
+def review_item(conn, item_id, hidden, actor):
+    item = conn.execute(
+        "SELECT * FROM community_review_items WHERE id=? AND hidden=?", (item_id, hidden)
+    ).fetchone()
+    if not item:
+        abort(409, "This item has already been reviewed or removed.")
+    if item["protected"] and item["author"] != actor["id"]:
+        abort(403)
+    return item
 
 
 @bp.get("")
@@ -21,13 +28,13 @@ def index():
     before = request.args.get("before", MAX_ID, type=int)
     if not 0 < before <= MAX_ID:
         abort(400)
-    source = HIDDEN if hidden else QUEUE
     rows = db().execute(
-        f"""SELECT r.*, p.body AS post_text, c.body AS comment_text, u.first_name, u.last_name, u.id AS author
-            FROM ({source}) r JOIN publications p ON r.publication=p.id
-            LEFT JOIN feed_comments c ON r.comment=c.id
-            JOIN users u ON u.id=coalesce(c.author,p.author)
-            WHERE p.section='community' AND r.id<? ORDER BY r.id DESC LIMIT 21""", (before,)
+        """SELECT r.*, p.body AS post_text, c.body AS comment_text, u.first_name, u.last_name
+           FROM community_review_items r JOIN publications p ON r.publication=p.id
+           LEFT JOIN feed_comments c ON r.comment=c.id
+           JOIN users u ON u.id=r.author
+           WHERE r.hidden=? AND r.id<? AND (NOT r.protected OR r.author=?)
+           ORDER BY r.id DESC LIMIT 21""", (hidden, before, g.user["id"])
     ).fetchall()
     items = []
     for row in rows[:20]:
@@ -46,17 +53,9 @@ def index():
 def ban(item_id, hidden):
     if item_id > MAX_ID:
         abort(404)
-    source = HIDDEN if hidden else QUEUE
     with write_transaction() as conn:
         actor = admin_actor(conn)
-        item = conn.execute(
-            f"""SELECT r.*, coalesce(c.author,p.author) AS author
-                FROM ({source}) r JOIN publications p ON p.id=r.publication
-                LEFT JOIN feed_comments c ON c.id=r.comment AND c.publication=p.id
-                WHERE r.id=? AND p.section='community'""", (item_id,)
-        ).fetchone()
-        if not item:
-            abort(409, "This item has already been reviewed or removed.")
+        item = review_item(conn, item_id, hidden, actor)
         community_bans.issue(conn, item, actor, request.form.get("stage", type=int))
     return redirect(url_for("moderation.index", tab="hidden" if hidden else None, saved=1), code=303)
 
@@ -79,10 +78,9 @@ def media(name):
     row = db().execute(
         """SELECT f.mime, length(f.content) AS size FROM feed_files f JOIN publications p ON p.id=f.publication
            WHERE f.name=? AND p.section='community' AND (
-             EXISTS(SELECT 1 FROM content_reports WHERE publication=p.id AND resolved_by IS NULL)
-             OR EXISTS(SELECT 1 FROM community_hidden WHERE publication=p.id)
+             EXISTS(SELECT 1 FROM community_review_items WHERE publication=p.id AND (NOT protected OR author=?))
              OR (? AND EXISTS(SELECT 1 FROM community_bans WHERE publication=p.id AND state='pending')))""",
-        (name, g.user["role"] == "SUPER_ADMIN"),
+        (name, g.user["id"], g.user["role"] == "SUPER_ADMIN"),
     ).fetchone()
     if not row:
         abort(404)
@@ -104,15 +102,9 @@ def decide(item_id, hidden=False):
     allowed = ("restore", "delete") if hidden else ("hide", "dismiss", "delete")
     if item_id > MAX_ID or action not in allowed:
         abort(400)
-    source = HIDDEN if hidden else QUEUE
     with write_transaction() as conn:
-        admin_actor(conn)
-        row = conn.execute(
-            f"""SELECT r.* FROM ({source}) r JOIN publications p ON p.id=r.publication
-                WHERE r.id=? AND p.section='community'""", (item_id,)
-        ).fetchone()
-        if not row:
-            abort(409, "This item has already been reviewed or removed.")
+        actor = admin_actor(conn)
+        row = review_item(conn, item_id, hidden, actor)
         post, comment = row["publication"], row["comment"]
         if action == "delete":
             if comment is None:

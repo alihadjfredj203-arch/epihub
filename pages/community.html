@@ -97,7 +97,7 @@
                 {% endfor %}
             </form>
             <a href="{{ url_for('social.feed', post_id=post.id, _anchor='responses') }}">{{ icon('comment') }} {{ post.total }} {{ tr('Comments') }}</a>
-            {{ report(post) }}
+            {% if post.reportable %}{{ report(post) }}{% endif %}
         </div>
         {% if post.more %}
         <a class="text-link" href="{{ url_for('social.feed', post_id=post.id, before=post.comments[0].id if thread else None, _anchor='responses') }}">{{ tr('Earlier comments' if thread else 'View discussion') }}</a>
@@ -109,7 +109,7 @@
                 <strong>{{ comment.first_name }} {{ comment.last_name }}</strong>
                 <small>{{ comment.created_at[:16] }} UTC</small>
                 <p class="post-text">{{ comment.body }}</p>
-                {{ report(post, comment) }}
+                {% if comment.reportable %}{{ report(post, comment) }}{% endif %}
             </div>
             {% if comment.author == g.user.id %}{{ remove(post, comment) }}{% endif %}
         </div>

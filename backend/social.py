@@ -11,7 +11,7 @@ from .security import login_required, require_current_user
 
 bp = Blueprint("social", __name__, url_prefix="/community")
 REACTIONS = {"like": "👍", "love": "❤️", "care": "🤗", "haha": "😂", "wow": "😮", "sad": "😢", "angry": "😡"}
-POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_name,
+POSTS = """SELECT p.id, p.author, p.body, p.created_at, u.first_name, u.last_name, u.role!='SUPER_ADMIN' AS reportable,
            (SELECT token FROM profile_photos WHERE user_id=u.id) AS photo_token,
            (SELECT count(*) FROM community_comments c JOIN users a ON a.id=c.author
             WHERE c.publication=p.id AND a.status='ACTIVE') AS total
@@ -68,11 +68,18 @@ def report(post_id, comment_id=None):
         abort(400, "Describe the problem in 1 to 500 characters.")
     with write_transaction() as conn:
         user = community_actor(conn)
-        post_by_id(post_id)
-        if comment_id is not None and (comment_id > MAX_ID or not conn.execute(
-            "SELECT 1 FROM community_comments WHERE id=? AND publication=?", (comment_id, post_id)
-        ).fetchone()):
-            abort(404)
+        target = post_by_id(post_id)
+        if comment_id is not None:
+            if comment_id > MAX_ID:
+                abort(404)
+            target = conn.execute(
+                """SELECT u.role!='SUPER_ADMIN' AS reportable FROM community_comments c
+                   JOIN users u ON u.id=c.author WHERE c.id=? AND c.publication=?""", (comment_id, post_id)
+            ).fetchone()
+            if not target:
+                abort(404)
+        if not target["reportable"]:
+            abort(403)
         saved = conn.execute(
             """INSERT INTO content_reports(reporter,publication,comment,reason)
                VALUES (?,?,?,?) ON CONFLICT DO NOTHING""", (user["id"], post_id, comment_id, reason)
@@ -103,7 +110,7 @@ def decorate(row, limit, before=MAX_ID):
     post["votes"] = {r["reaction"]: r["votes"] for r in counts}
     post["mine"] = next((r["reaction"] for r in counts if r["mine"]), None)
     comments = db().execute(
-        """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name,
+        """SELECT c.id, c.author, c.body, c.created_at, u.first_name, u.last_name, u.role!='SUPER_ADMIN' AS reportable,
                   (SELECT token FROM profile_photos WHERE user_id=u.id) AS photo_token
            FROM community_comments c JOIN users u ON u.id=c.author
            WHERE c.publication=? AND c.id<? AND u.status='ACTIVE'

@@ -378,6 +378,17 @@ CREATE TABLE IF NOT EXISTS community_hidden (
     FOREIGN KEY(comment,publication) REFERENCES feed_comments(id,publication) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS hidden_target ON community_hidden(publication,ifnull(comment,0));
+-- Resolve the current author of the exact target, including reports made before a role change.
+CREATE VIEW IF NOT EXISTS community_review_items AS
+    SELECT r.*, u.id AS author, u.role='SUPER_ADMIN' AS protected
+    FROM (
+        SELECT id,publication,comment,reason,created_at,0 AS hidden FROM content_reports WHERE resolved_by IS NULL
+        UNION ALL
+        SELECT id,publication,comment,reason,created_at,1 AS hidden FROM community_hidden
+    ) r
+    JOIN publications p ON p.id=r.publication AND p.section='community'
+    LEFT JOIN feed_comments c ON c.id=r.comment AND c.publication=p.id
+    JOIN users u ON u.id=CASE WHEN r.comment IS NULL THEN p.author ELSE c.author END;
 CREATE VIEW IF NOT EXISTS community_posts AS
     SELECT p.* FROM publications p WHERE p.section='community'
     AND NOT EXISTS (SELECT 1 FROM community_hidden h WHERE h.publication=p.id AND h.comment IS NULL);

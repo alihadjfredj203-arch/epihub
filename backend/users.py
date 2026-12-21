@@ -41,11 +41,14 @@ def admin_badge():
         (g.user["id"], g.user["id"]),
     ).fetchone()[0]
     new_accounts = db().execute("SELECT COUNT(*)" + UNREAD_REGISTRATIONS, (g.user["id"],)).fetchone()[0]
-    reports = db().execute("""SELECT COUNT(*) FROM content_reports r JOIN publications p ON p.id=r.publication
-                              WHERE p.section='community' AND r.resolved_by IS NULL""").fetchone()[0]
+    reports = db().execute(
+        "SELECT COUNT(*) FROM community_review_items WHERE hidden=0 AND (NOT protected OR author=?)",
+        (g.user["id"],),
+    ).fetchone()[0]
     bans = 0
     if g.user["role"] == "SUPER_ADMIN":
-        bans = db().execute("SELECT COUNT(*) FROM community_bans WHERE state='pending'").fetchone()[0]
+        bans = db().execute("""SELECT COUNT(*) FROM community_bans b JOIN users u ON u.id=b.user_id
+                               WHERE b.state='pending' AND u.role!='SUPER_ADMIN'""").fetchone()[0]
     return {"admin_unread": count + pending + new_accounts + reports + bans, "no_id_pending": pending,
             "reports": reports, "pending_bans": bans,
             "chat_unread": chat, "new_accounts": new_accounts}
@@ -519,7 +522,7 @@ def inbox():
                   CASE WHEN b.comment IS NULL THEN p.body ELSE c.body END AS body
            FROM community_bans b JOIN users u ON u.id=b.user_id LEFT JOIN users a ON a.id=b.requested_by
            LEFT JOIN publications p ON p.id=b.publication LEFT JOIN feed_comments c ON c.id=b.comment
-           WHERE b.state='pending' ORDER BY b.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
+           WHERE b.state='pending' AND u.role!='SUPER_ADMIN' ORDER BY b.id LIMIT 25 OFFSET ?""", ((page - 1) * 25,),
     ).fetchall() if owner else []
     bans = [dict(ban, files=db().execute(
         "SELECT name,mime FROM feed_files WHERE publication=? ORDER BY rowid", (ban["publication"],)

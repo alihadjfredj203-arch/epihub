@@ -174,6 +174,62 @@ class ModuleTests(unittest.TestCase):
         self.post(alice, "/profile/delete", current_password=PASSWORD, confirm="delete")
         self.assertEqual(bob.get(last).status_code, 404)
 
+    def test_super_admin_community_protection(self):
+        owner_admin = self.moderator("owner", "SUPER_ADMIN")
+        staff = self.moderator("staff")
+        reader = self.member("reader")
+
+        def community_login(name):
+            client = self.app.test_client()
+            response = self.post(client, "/login", self.token(client, "/login"), portal="user",
+                                 email=name + "@example.com", password=PASSWORD, id_mode="id", student_id="ID-" + name)
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual(self.post(client, "/community/rules", accept="yes").status_code, 303)
+            return client
+
+        owner = community_login("owner")
+        self.post(owner, "/community/publish", body="Owner post")
+        self.post(reader, "/community/publish", body="Reader post")
+        self.post(owner, "/community/2/comment", body="Owner reply")
+        self.post(reader, "/community/1/comment", body="Reader reply")
+        for client in (reader, community_login("staff")):
+            feed = client.get("/community").data
+            for path in ("/community/1", "/community/2/comments/1"):
+                self.assertNotIn((path + "/report").encode(), feed)
+                self.assertEqual(self.post(client, path + "/report", reason="Test").status_code, 403)
+                self.assertIn(self.post(client, path + "/delete").status_code, (403, 404))
+            self.assertIn(b"/community/1/comments/2/report", feed)
+            self.assertIn(b"/community/2/report", feed)
+
+        # Simulate open reports, hidden content and sanctions predating the protection.
+        with self.app.app_context(), db() as conn:
+            uid = conn.execute("SELECT id FROM users WHERE role='SUPER_ADMIN'").fetchone()[0]
+            self.assertEqual(conn.execute("SELECT count(*) FROM content_reports").fetchone()[0], 0)
+            conn.execute("""INSERT INTO content_reports(reporter,publication,reason)
+                            SELECT author,1,'Old report' FROM publications WHERE id=2""")
+            conn.execute("INSERT INTO community_hidden(publication,comment,reason) VALUES (2,1,'Old decision')")
+            conn.execute("""INSERT INTO community_bans(user_id,publication,reason,stage,state,started_at,ends_at)
+                            VALUES (?,3,'Old ban',1,'active',CURRENT_TIMESTAMP,'2099-01-01')""", (uid,))
+            conn.execute("""INSERT INTO community_bans(user_id,publication,reason,stage,state)
+                            VALUES (?,4,'Old request',4,'pending')""", (uid,))
+        queue = "/admin/reports"
+        self.assertNotIn(b"Old report", staff.get(queue).data)
+        self.assertNotIn(b"Old decision", staff.get(queue + "?tab=hidden").data)
+        self.assertEqual(staff.get("/admin/notifications/count").json["reports"], 0)
+        self.assertEqual(owner_admin.get("/admin/notifications/count").json["pending_bans"], 0)
+        self.assertEqual(self.post(owner_admin, queue + "/permanent/2", action="approve").status_code, 409)
+        for path in (queue + "/1", queue + "/hidden/1"):
+            self.assertEqual(self.post(staff, path + "/ban", stage=1).status_code, 403)
+            self.assertEqual(self.post(staff, path, action="delete").status_code, 403)
+        self.assertEqual(self.post(staff, queue + "/1", action="hide").status_code, 403)
+        self.assertEqual(self.post(owner_admin, queue + "/hidden/1", action="restore").status_code, 303)
+        self.assertIn(b"Owner reply", owner.get("/community").data)
+        self.assertEqual(self.post(owner, "/community/1/comments/2/report", reason="Off topic").status_code, 303)
+        self.assertEqual(self.post(staff, queue + "/2", action="delete").status_code, 303)
+        self.assertIn(b"Owner post", reader.get("/community").data)
+        self.assertEqual(self.post(owner, "/community/2/comments/1/delete").status_code, 303)
+        self.assertEqual(self.post(owner, "/community/1/delete").status_code, 303)
+
     def test_community_ban_escalation(self):
         from datetime import datetime, timedelta
         author, reader = self.member("author"), self.member("reader")
