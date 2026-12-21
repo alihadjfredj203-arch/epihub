@@ -154,7 +154,7 @@ td{overflow-wrap:anywhere}
 #password-match:empty{display:none}
 #password-match{color:var(--green)}
 .account-form input[name=confirmation][aria-invalid=true]{border-color:var(--accent)}
-.account-form label:has([aria-invalid=true])+#password-match{color:var(--accent)}
+.account-form .secret-group:has([aria-invalid=true])+#password-match{color:var(--accent)}
 .account-card>p{margin:.5rem 0}
 .account-card dl{display:grid;gap:.2rem}
 .account-card dt{font-weight:700}
@@ -230,44 +230,60 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 .2
 .dashboard-hero h1{font-size:clamp(1.75rem,3.1vw,2.65rem);margin:.35rem 0;overflow-wrap:anywhere}
 .dashboard-hero p:not(.eyebrow){color:#f5eef2;margin-bottom:.9rem}
 .dashboard-hero .eyebrow{color:#ffc3cc}
-.dashboard-hero [data-tour-open],.campus-tour [data-skip]{background:#26081766;border-color:#ffffff85;color:white}
-.dashboard-hero [data-tour-open]:hover,.campus-tour [data-skip]:hover{background:var(--brand-dark)}
-html:has(.campus-tour[open]){overflow:hidden}
+.photo-credit{position:absolute;bottom:.5rem;right:.65rem;color:#fff;background:#211b23d9;padding:.15rem .38rem;border-radius:4px;font-size:.68rem}
+.dashboard-hero [data-tour-open]{background:#26081766;border-color:#ffffff85;color:white}
+.dashboard-hero [data-tour-open]:hover{background:var(--brand-dark)}
+html:has(.campus-tour[open]){overflow:hidden;scroll-behavior:auto}
+/* Leave room to bring the last feature on short pages above the guide. */
+html:has(.campus-tour[open]) .app-content{padding-bottom:100dvh}
 .campus-tour{
-    --pad:clamp(1rem,4vw,1.75rem);
-    width:min(590px,95vw);max-height:92dvh;padding:0;border:0;border-radius:22px;
-    color:var(--ink);background:var(--surface);box-shadow:0 24px 90px #16041155;
+    position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+    border:0;background:transparent;color:var(--ink);padding:0;margin:0;overflow:hidden;
 }
-.campus-tour::backdrop{background:#170c1bd1;backdrop-filter:blur(4px)}
-.campus-tour header,.campus-tour footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:1rem var(--pad)}
-.campus-tour header{
-    min-height:clamp(100px,20vh,155px);align-items:flex-start;color:white;
-    background:linear-gradient(120deg,#380a1bf5,#93142770),var(--campus) center 44% / cover;
+.campus-tour::backdrop{background:transparent}
+.tour-spot{
+    position:absolute;border-radius:20px;box-shadow:0 0 0 3px white,0 0 0 6px #d42b4270,0 0 0 150vmax #150e1dd9;
 }
-.campus-tour header span{font:750 .9rem/1.45 var(--heading);padding-top:.65rem}
-.campus-tour [data-skip]{flex:none;font-size:.79rem;padding:.45rem .65rem}
-.tour-route{display:grid;grid-template-columns:repeat(9,1fr);align-items:center;padding:0 var(--pad);margin-top:-22px}
-.tour-route button{justify-self:center;padding:0;width:min(100%,44px);border:2px solid var(--surface);border-radius:50%;background:var(--soft);color:var(--muted);box-shadow:0 3px 9px #20051224}
-.tour-route button:hover{background:var(--tint);color:var(--accent)}
-.tour-route button[aria-pressed=true]{color:white;background:var(--brand);transform:translateY(-5px)}
-.campus-tour section{padding:var(--pad);min-height:16rem}
-.campus-tour h2{margin:.5rem 0 .75rem}
-.campus-tour h2+p{color:var(--muted)}
-.campus-tour .text-link{margin-top:.85rem}
-.campus-tour footer{border-top:1px solid var(--line);background:var(--soft)}
-.campus-tour footer button{min-width:6.5rem}
-.campus-tour button:disabled{cursor:default;opacity:.45}
-@media(max-width:490px){
-    .tour-route{padding:0 .45rem;margin-top:-16px}
-    .tour-route button{min-height:0;aspect-ratio:1}
-    .tour-route .icon{width:17px;height:17px}
-    .campus-tour section{min-height:18rem}
+.tour-card{
+    position:absolute;width:min(430px,calc(100% - 20px));max-height:calc(100% - 180px);
+    background:var(--surface);color:var(--ink);border-radius:20px;padding:1.15rem 1.35rem;
+    box-shadow:0 18px 50px #10091652;overflow:auto;overscroll-behavior:contain;
+}
+.tour-spot::after{
+    content:"";position:absolute;left:50%;top:calc(100% + 10px);transform:translateX(-50%);
+    border:10px solid transparent;border-top:0;border-bottom:10px solid var(--surface);
+}
+.tour-head,.tour-controls,.tour-demo{display:flex;align-items:center;gap:.55rem}
+.tour-head .tile-icon{width:34px;height:34px;border-radius:10px}
+.tour-head .eyebrow{letter-spacing:.065em;font-size:.7rem}
+.tour-head [data-skip]{margin-left:auto;flex:none;min-height:34px;font-size:.78rem;color:var(--muted);padding:.25rem .35rem}
+.tour-progress{margin:.8rem 0 1rem;height:4px;border-radius:5px;background:linear-gradient(90deg,var(--brand) var(--progress),var(--line) 0)}
+.tour-card h2{font-size:1.35rem}
+#tour-note{font-size:.925rem;line-height:1.5;color:var(--muted);margin-top:.45rem}
+.tour-demo{margin-top:.8rem;flex-wrap:wrap;gap:.35rem}
+.tour-demo button{background:var(--soft);color:var(--ink);border:1px solid var(--line);min-height:34px;padding:.3rem .6rem;font-size:.8rem}
+.tour-demo button:is([aria-pressed=true],:hover){background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.tour-controls{margin-top:1rem}
+.tour-controls [data-back]{width:44px;padding:0;flex:none}
+.tour-controls [data-back] svg{transform:rotate(180deg)}
+.tour-controls [data-next]{flex:1}
+@media(max-width:520px),(max-height:640px){
+    .tour-card{padding:.85rem 1rem}
+    .tour-progress{margin:.5rem 0 .7rem}
+    .tour-card h2{font-size:1.15rem}
+    #tour-note{font-size:.85rem}
+    .tour-controls{margin-top:.75rem}
+    .tour-head .eyebrow{font-size:.65rem}
+}
+@media(max-height:460px){
+    .tour-card{max-height:calc(100% - 180px)}
+    .tour-controls{position:sticky;bottom:0;background:var(--surface)}
 }
 @media(prefers-reduced-motion:no-preference){
-    .campus-tour section{animation:tour-enter .22s ease-out}
-    @keyframes tour-enter{from{opacity:0;transform:translateY(6px)}}
+    .tour-spot{transition:top .23s,left .23s,width .23s,height .23s}
+    .tour-card{animation:tour-enter .24s ease-out}
+    @keyframes tour-enter{from{opacity:0;transform:translateY(8px)}}
 }
-.photo-credit{position:absolute;bottom:.5rem;right:.65rem;color:#fff;background:#211b23d9;padding:.15rem .38rem;border-radius:4px;font-size:.68rem}
 .dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .activity-list li{display:flex;gap:.42rem;align-items:flex-start;min-height:2.4rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.88rem;overflow-wrap:anywhere}
 .activity-list small,.resource-card small,.inbox small{display:block}
@@ -621,9 +637,18 @@ html:has(#documentReader[open]){overflow:hidden}
 .recovery .account-form{grid-template-columns:minmax(0,1fr)}
 .code-boxes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(.25rem,1.2vw,.75rem);max-width:25rem}
 .code-boxes input{text-align:center;padding:.45rem 0;min-width:0;font:700 1.35rem var(--heading)}
-.password-row{display:flex;gap:.5rem}
-.password-row input{min-width:0;flex:1}
-.password-row button{min-width:5rem}
+.secret-group{display:grid;gap:.35rem;min-width:0}
+.secret-group input{font-size:.875rem;font-weight:600}
+.secret-field{display:block;position:relative;min-width:0}
+.secret-field input{padding-inline-end:2.85rem}
+.secret-field input::-ms-reveal{display:none}
+.secret-field .secret-toggle{
+    position:absolute;inset:1px 1px 1px auto;width:2.6rem;min-height:0;padding:0;
+    background:transparent;color:var(--muted);border:0;border-radius:9px;
+}
+.secret-field .secret-toggle:hover,.secret-field .secret-toggle[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.secret-toggle[aria-pressed=false] path:last-child{display:none}
+.secret-field:has(input:disabled) .secret-toggle{display:none}
 @media(max-width:880px){
     .public-nav{display:none}
     .app-search kbd{display:none}
@@ -716,7 +741,7 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-directory small{display:block}
 .admin-directory .actions{gap:.4rem}
 .registration-approval{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;flex-basis:100%}
-.registration-approval input[type=password]{width:10rem;max-width:100%;min-height:38px;padding:.45rem .65rem;font-size:.875rem}
+.registration-approval input[name=student_id]{width:11rem;max-width:100%;min-height:38px;padding:.45rem 2.65rem .45rem .65rem;font-size:.875rem}
 .admin-directory :is(button,.button){min-height:38px;font-size:.8rem;padding:.45rem .65rem}
 @media(max-width:850px){
     .admin-bar>.public-width,.admin-main{width:calc(100% - 1.5rem)}

@@ -1,55 +1,22 @@
-{% set stops = [
-    ("Overview", "home", '',
-     "Welcome to EPIHUB!",
-     "Your dashboard shows upcoming classes, exams and recent alerts. Pick an icon below to jump to a stop, or follow the tour with Next."),
-    ("Schedule", "calendar", '#schedule',
-     "Plan your week",
-     "Import your timetable or select a date to add a class with its time and room. Adding an exam clears all your classes for that day."),
-    ("Campus wallet", "wallet", '#wallet',
-     "Where did my budget go?",
-     "Record a lunch expense or a top-up in TND, then filter your history by date. QR payments and top-ups are simulations. No real money moves."),
-    ("Academic library", "book", '#library',
-     "Find notes for your next exam",
-     "Filter the shared catalogue by level to find course materials. Add your own documents and choose whether to keep them private or share them."),
-    ("Community", "community", url_for('social.feed'),
-     "Start a study group",
-     "Read the rules, then post a question with photos or a video. Signed-in members can react and comment. Use Report to alert the admins."),
-    ("Marketplace", "exchange", 'marketplace',
-     "Give a textbook a second life",
-     "Publish a listing or send an exchange proposal. Contact details stay private until the proposal is accepted and both students agree to share."),
-    ("Explore Sousse", "location", url_for('places.index'),
-     "Take a break in Sousse",
-     "Choose a category on the map and open a place to read student reviews. Leave a rating or recommend a spot of your own."),
-    ("Notifications", "bell", url_for('notifications.index'),
-     "Catch up between classes",
-     "Open the bell to check campus announcements, academic updates and exchange requests. Filter by category or show only unread alerts."),
-    ("My profile", "user", url_for('users.profile'),
-     "Make EPIHUB yours",
-     "Open your profile to edit your photo, contact details or password. Use the top bar to change language or theme. Press Ctrl + K to search. Replay this tour from the dashboard anytime.")
-] %}
-<dialog class="campus-tour" aria-label="{{ tr('Campus tour') }}"
+<dialog class="campus-tour" aria-labelledby="tour-title" aria-describedby="tour-note"
+        data-page="{{ request.endpoint }}"
         {% if tour_pending %}data-tour-pending="{{ url_for('auth.dismiss_tour') }}" data-token="{{ csrf_token() }}"{% endif %}>
-    <header>
-        <span>{{ icon('compass') }} EPIHUB · {{ tr('Campus tour') }}</span>
-        <button type="button" data-skip>{{ tr('Skip tour') }}</button>
-    </header>
-    <div class="tour-route" role="group" aria-label="{{ tr('Tour stops') }}">
-        {% for label, symbol, href, title, description in stops %}
-        <button type="button" aria-label="{{ tr(label) }}" title="{{ tr(label) }}">{{ icon(symbol) }}</button>
-        {% endfor %}
+    <div class="tour-spot" aria-hidden="true"></div>
+    <div class="tour-card">
+        <div class="tour-head">
+            <span class="tile-icon">{{ icon('compass') }}</span>
+            <span class="eyebrow" data-topic></span>
+            <button type="button" class="button-plain" data-skip>{{ tr('Skip tour') }}</button>
+        </div>
+        <div class="tour-progress" aria-hidden="true"></div>
+        <div aria-live="polite" aria-atomic="true">
+            <h2 id="tour-title"></h2>
+            <p id="tour-note"></p>
+        </div>
+        <div class="tour-demo" hidden></div>
+        <div class="tour-controls">
+            <button type="button" class="button-outline" data-back aria-label="{{ tr('Back') }}">{{ icon('arrow') }}</button>
+            <button type="button" data-next autofocus><span></span>{{ icon('arrow') }}</button>
+        </div>
     </div>
-    <div aria-live="polite" aria-atomic="true">
-        {% for label, symbol, href, title, description in stops %}
-        <section hidden>
-            <p class="eyebrow">{{ '%02d'|format(loop.index) }} / {{ '%02d'|format(loop.length) }} · {{ tr(label) }}</p>
-            <h2>{{ tr(title) }}</h2>
-            <p>{{ tr(description) }}</p>
-            {% if href %}<a href="{{ href }}" class="text-link">{{ tr(label) }} {{ icon('arrow') }}</a>{% endif %}
-        </section>
-        {% endfor %}
-    </div>
-    <footer>
-        <button type="button" class="button-outline" data-back>{{ tr('Back') }}</button>
-        <button type="button" data-next autofocus>{{ tr('Next') }}</button>
-    </footer>
 </dialog>

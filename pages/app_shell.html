@@ -27,7 +27,7 @@
             {% endfor %}
         </nav>
         <nav class="sidebar-bottom" aria-label="{{ tr('Account shortcuts') }}">
-            <a href="{{ url_for('users.profile') }}" aria-label="{{ tr('My profile') }}" {% if request.endpoint == 'users.profile' %}aria-current="page"{% endif %}>{{ icon('user') }}<span>{{ tr('My profile') }}</span></a>
+            <a data-nav="users.profile" href="{{ url_for('users.profile') }}" aria-label="{{ tr('My profile') }}" {% if request.endpoint == 'users.profile' %}aria-current="page"{% endif %}>{{ icon('user') }}<span>{{ tr('My profile') }}</span></a>
             <form action="{{ url_for('auth.logout') }}" method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="sidebar-link" type="submit" aria-label="{{ tr('Log out') }}">{{ icon('logout') }}<span>{{ tr('Log out') }}</span></button>
@@ -79,4 +79,6 @@
         <li><a href="{{ url_for('notifications.index') }}">{{ tr('Notifications and announcements') }}</a></li>
     </ul>
 </dialog>
+{% include "tour.html" %}
+<script src="{{ url_for('js', filename='tour.js', v='2') }}" defer></script>
 {% endblock %}

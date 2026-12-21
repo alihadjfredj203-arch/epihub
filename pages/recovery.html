@@ -35,10 +35,7 @@
         {% for name, label in [('password','New password'), ('confirmation','Confirm new password')] %}
         <div>
             <label for="{{ name }}">{{ tr(label) }}</label>
-            <div class="password-row">
-                <input type="password" name="{{ name }}" id="{{ name }}" autocomplete="new-password" minlength="15" maxlength="128" required>
-                <button type="button" class="button-outline" aria-controls="{{ name }}" hidden>{{ tr('Show') }}</button>
-            </div>
+            <input type="password" name="{{ name }}" id="{{ name }}" autocomplete="new-password" minlength="15" maxlength="128" required>
         </div>
         {% endfor %}
         <button>{{ tr('Reset password') }}</button>
@@ -47,5 +44,5 @@
     {% if step == 2 %}<p><a class="text-link" href="{{ url_for('auth.forgot') }}">{{ tr('Use another email') }}</a></p>{% endif %}
     <a class="text-link" href="{{ url_for('auth.login') }}">{{ tr('Back to login') }}</a>
 </section>
-<script defer src="{{ url_for('js', filename='recovery.js') }}"></script>
+<script defer src="{{ url_for('js', filename='recovery.js', v='2') }}"></script>
 {% endblock %}

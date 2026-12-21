@@ -236,3 +236,44 @@ for (const field of document.querySelectorAll(".access-hint [name=student_id]"))
     window.addEventListener("pageshow", syncStudentId);
     syncStudentId();
 }
+
+// Keep the original input and its autofill attributes. The toggle sits outside its label.
+document.querySelectorAll('input[type="password"]').forEach((input, index) => {
+    const label = input.closest("label");
+    const field = document.createElement("span");
+    field.className = "secret-field";
+    input.id ||= "secret-" + index;
+    if (label) {
+        label.htmlFor = input.id;
+        const group = document.createElement("div");
+        group.className = label.className;
+        label.className = "";
+        label.before(group);
+        group.append(label, field);
+        group.classList.add("secret-group");
+    } else {
+        input.before(field);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secret-toggle";
+    button.setAttribute("aria-controls", input.id);
+    button.innerHTML = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+        <path d="M3 3L21 21"/></svg>`;
+    field.append(input, button);
+
+    function reveal(visible) {
+        input.type = visible ? "text" : "password";
+        button.setAttribute("aria-pressed", String(visible));
+        button.title = tr(visible ? "Hide" : "Show");
+        const name = input.labels[0]?.textContent.trim() || input.getAttribute("aria-label");
+        button.setAttribute("aria-label", button.title + " · " + name);
+    }
+    button.addEventListener("click", () => reveal(input.type === "password"));
+    input.form.addEventListener("reset", () => reveal(false));
+    input.closest("dialog")?.addEventListener("close", () => reveal(false));
+    window.addEventListener("pagehide", () => reveal(false));
+    reveal(false);
+});
