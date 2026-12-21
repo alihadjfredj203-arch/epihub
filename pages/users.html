@@ -1,4 +1,5 @@
 {% extends "account_base.html" %}
+{% from "icons.html" import icon %}
 {% from "deletion_button.html" import deletion_button with context %}
 {% from "no_id_actions.html" import no_id_actions with context %}
 {% block title %}{{ tr('Admin center') }}{% endblock %}
@@ -39,6 +40,13 @@
                     <tr>
                         <td><a href="{{ url_for('users.detail', user_id=user.id) }}">{{ user.first_name }} {{ user.last_name }}</a><small>{{ user.email }}</small></td>
                         <td><span class="access-badge">{{ tr('Declined') if user.declined_at else tr('No ID requested') if user.request_id else user.masked_id or tr('No ID' if user.approved or user.role == 'SUPER_ADMIN' else 'Pending') }}</span>
+                            {% if view == 'pending' and user.has_card %}
+                            <a class="button button-outline view-card" aria-haspopup="dialog"
+                               href="{{ url_for('users.registration_card', user_id=user.id) }}"
+                               data-student="{{ user.first_name }} {{ user.last_name }} · {{ user.email }}">
+                                {{ icon('photo') }} {{ tr('View card') }}
+                            </a>
+                            {% endif %}
                         </td>
                         <td>{{ tr(user.role) }}</td>
                         <td>{{ tr(user.status) }}</td>
@@ -91,4 +99,18 @@
     {% if more %}<p><a href="{{ url_for(request.endpoint, view=view, after=users[-1].id) }}">{{ tr('Next page') }}</a></p>{% endif %}
     {% if request.args.get('after') %}<p><a href="{{ url_for(request.endpoint, view=view) }}">{{ tr('First page') }}</a></p>{% endif %}
 </section>
+{% if view == 'pending' and users|selectattr('has_card')|list %}
+<dialog class="search-dialog card-review" aria-labelledby="card-title" aria-describedby="card-owner">
+    <div class="section-head">
+        <h2 id="card-title">{{ tr('Student card photo') }}</h2>
+        <button type="button" class="button-outline" data-close>{{ tr('Close') }}</button>
+    </div>
+    <p id="card-owner"></p>
+    <div class="card-frame"><img alt="{{ tr('Student card photo') }}"></div>
+    <p role="alert" class="account-error" hidden>{{ tr('Card unavailable. Refresh pending approvals and try again.') }}</p>
+    <button type="button" class="button-plain" data-zoom>{{ tr('Zoom in') }}</button>
+    <div data-approval></div>
+</dialog>
+<script defer src="{{ url_for('js', filename='card_review.js') }}"></script>
+{% endif %}
 {% endblock %}

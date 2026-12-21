@@ -85,10 +85,12 @@ def names_match(record, first, last):
             and normalized(record["last_name"]) == normalized(last))
 
 
-def register_student(connection, fields, encoded):
+def register_student(connection, fields, encoded, card=None):
     # Only an admin decision may create login_access, even for a directory match.
     user_id = insert_user(fields, encoded)
     connection.execute("INSERT INTO registrations(user_id, matched) VALUES (?, 0)", (user_id,))
+    if card is not None:
+        connection.execute("INSERT INTO registration_cards(user_id, content) VALUES (?, ?)", (user_id, card))
 
 
 def matches_password(encoded, password):

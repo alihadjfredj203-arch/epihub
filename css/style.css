@@ -157,6 +157,15 @@ td{overflow-wrap:anywhere}
 .auth-aside p:not(.eyebrow){max-width:27ch}
 .account-card{margin-bottom:1rem}
 .auth-layout .account-card{margin:0}
+.card-upload{display:grid;gap:.65rem;min-width:0;margin-top:.4rem}
+.card-upload .actions{justify-content:space-between;gap:.4rem}
+.card-upload h2{font-size:1rem}
+.card-upload .actions span{color:var(--green);font-size:.74rem;font-weight:700;background:var(--soft);padding:.2rem .55rem;border:1px solid var(--line);border-radius:2rem}
+.card-picker{min-width:0;text-align:center;padding:1rem;border:1.5px dashed var(--accent);background:var(--tint);border-radius:var(--radius);cursor:pointer}
+.card-picker:focus-within,.card-picker:hover{outline:2px solid var(--focus);outline-offset:2px}
+.card-picker strong{color:var(--accent);display:flex;align-items:center;justify-content:center;gap:.5rem}
+.card-picker img{justify-self:center;max-height:12rem;border-radius:var(--small-radius);margin-bottom:.3rem}
+.card-upload [data-remove-card]{min-height:32px;padding:.1rem .3rem;color:var(--accent)}
 .account-card h1,.account-card h2{margin-bottom:.8rem}
 .account-card .account-form{margin:1rem 0}
 #password-help,#password-match{margin-top:-.4rem}
@@ -748,6 +757,17 @@ html:has(#documentReader[open]){overflow:hidden}
 .admin-tabs strong{margin-left:auto;background:var(--tint);color:var(--accent);padding:.15rem .65rem;border-radius:1rem}
 .admin-tabs a[aria-current]{background:var(--brand-dark);color:white;border-color:var(--brand-dark)}
 .admin-directory small{display:block}
+.admin-directory .view-card{display:flex;width:fit-content;margin-top:.4rem}
+.search-dialog.card-review{width:min(740px,94vw);max-height:92dvh}
+.card-review .section-head{margin-bottom:.3rem}
+#card-owner{color:var(--muted);overflow-wrap:anywhere;font-size:.9rem}
+.card-frame{margin-top:1rem;background:var(--bg);border-radius:var(--small-radius);overflow:auto;max-height:50dvh}
+.card-frame img{margin:auto;max-height:50dvh;object-fit:contain}
+.card-frame.magnified img{max-height:none;max-width:none;min-width:160%}
+.card-review [data-zoom]{color:var(--accent);padding-inline:0}
+.card-review [data-approval]{padding-top:1rem;border-top:1px solid var(--line)}
+.card-review .registration-approval .secret-field{flex:1 1 12rem}
+.card-review .registration-approval input[name=student_id]{width:100%;min-height:44px}
 .admin-directory .actions{gap:.4rem}
 .registration-approval{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;flex-basis:100%}
 .registration-approval input[name=student_id]{width:11rem;max-width:100%;min-height:38px;padding:.45rem 2.65rem .45rem .65rem;font-size:.875rem}

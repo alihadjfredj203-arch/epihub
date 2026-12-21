@@ -2,9 +2,11 @@ import sqlite3
 import time
 
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from werkzeug.exceptions import BadRequest
 
 from . import accounts, recovery
 from .db import db, write_transaction
+from .images import prepare_image
 from .security import allowed_owner, login_required, require_current_user, reserve_login_attempt, start_login
 
 bp = Blueprint("auth", __name__)
@@ -19,9 +21,13 @@ def register():
 
     try:
         fields = accounts.profile_fields(request.form)
+        try:
+            card = prepare_image(request.files.get("student_card"))
+        except BadRequest as error:
+            raise accounts.InvalidAccount(error.description) from error
         encoded = confirmed_password_hash()
         with write_transaction() as connection:
-            accounts.register_student(connection, fields, encoded)
+            accounts.register_student(connection, fields, encoded, card)
     except accounts.InvalidAccount as error:
         return render_template("auth.html", mode="register", values=request.form, error=str(error)), 400
     except sqlite3.IntegrityError as error:

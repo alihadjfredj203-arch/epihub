@@ -226,6 +226,7 @@ def change_password():
 MANAGEMENT_QUERY = """SELECT users.id, first_name, last_name, email, role, status, users.created_at,
                        updated_at, last_login, a.masked_id, a.user_id AS approved,
                        nreq.id AS request_id, nreq.declined_at,
+                       EXISTS(SELECT 1 FROM registration_cards rc WHERE rc.user_id = users.id) AS has_card,
                        EXISTS(SELECT 1 FROM no_id_approvers n WHERE n.user_id = users.id) AS can_approve
                        FROM users LEFT JOIN login_access a ON users.id = a.user_id
                        LEFT JOIN no_id_requests nreq ON users.id = nreq.user_id"""
@@ -249,13 +250,32 @@ def index():
     return directory("admins" if request.args.get("view") == "admins" else "all")
 
 
+PENDING_USER = "role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL AND nreq.declined_at IS NULL"
+
+
+@bp.get("/admin/registrations/<int:user_id>/card")
+@roles_required("ADMIN", "SUPER_ADMIN")
+def registration_card(user_id):
+    if not 0 < user_id < 2**63:
+        abort(404)
+    card = db().execute(
+        """SELECT rc.content FROM registration_cards rc JOIN users ON users.id=rc.user_id
+           LEFT JOIN login_access a ON a.user_id=users.id
+           LEFT JOIN no_id_requests nreq ON nreq.user_id=users.id
+           WHERE users.id=? AND """ + PENDING_USER, (user_id,),
+    ).fetchone()
+    if not card:
+        abort(404)
+    return Response(card["content"], mimetype="image/jpeg", headers={"Cross-Origin-Resource-Policy": "same-origin"})
+
+
 def directory(view):
     owner = g.user["role"] == "SUPER_ADMIN"
     after = request.args.get("after", 0, type=int)
     if not 0 <= after <= 2**63 - 1:
         abort(400)
     conditions = {"all": "", "admins": " AND role IN ('ADMIN','SUPER_ADMIN')",
-                  "pending": " AND role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL AND nreq.declined_at IS NULL"}
+                  "pending": " AND " + PENDING_USER}
     counts = db().execute(
         """SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE role <> 'USER') AS admins,
                   COUNT(*) FILTER (WHERE role = 'USER' AND status = 'ACTIVE' AND a.user_id IS NULL
@@ -486,6 +506,7 @@ def decide_no_id(item_id):
             save_access(connection, item["user_id"], (None, None))
         else:
             connection.execute("UPDATE no_id_requests SET declined_at = CURRENT_TIMESTAMP WHERE id = ?", (item_id,))
+            connection.execute("DELETE FROM registration_cards WHERE user_id = ?", (item["user_id"],))
     endpoint = "users.inbox" if request.form.get("source") == "inbox" else "users.center"
     return redirect(url_for(endpoint, saved=decision), code=303)
 

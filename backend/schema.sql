@@ -114,6 +114,21 @@ CREATE TABLE IF NOT EXISTS registrations (
     submitted_mask TEXT
 );
 
+-- Verification photos are separate from profile pictures and only needed until approval.
+CREATE TABLE IF NOT EXISTS registration_cards (
+    user_id INTEGER PRIMARY KEY REFERENCES registrations(user_id) ON DELETE CASCADE,
+    content BLOB NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS clear_card_on_approval AFTER INSERT ON login_access
+BEGIN
+    DELETE FROM registration_cards WHERE user_id = NEW.user_id;
+END;
+CREATE TRIGGER IF NOT EXISTS clear_card_on_account_change AFTER UPDATE OF role,status ON users
+WHEN NEW.role <> 'USER' OR NEW.status <> 'ACTIVE'
+BEGIN
+    DELETE FROM registration_cards WHERE user_id = NEW.id;
+END;
+
 -- A pending or disabled account still owns its ID. Follow the account through
 -- email changes and release the reservation only on deletion or ID correction.
 CREATE TABLE IF NOT EXISTS student_id_reservations (

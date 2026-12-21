@@ -2,8 +2,11 @@ import re
 import sqlite3
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+
+from PIL import Image
 
 from backend import create_app
 from backend.db import db, init_db
@@ -116,6 +119,41 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post("/logout", self.token(DASHBOARD)).status_code, 303)
         self.client.set_cookie(COOKIE_NAME, new_cookie)
         self.assertEqual(self.client.get(DASHBOARD).location, "/login")
+
+    def test_optional_card_is_private_until_approval(self):
+        self.bootstrap()
+        owner = self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        key = self.token("/admin", owner)
+        self.assertIn(b'name="student_card"', self.client.get("/register").data)
+        self.assertEqual(self.register(approved=False, student_card=(BytesIO(b"bad"), "card.jpg")).status_code, 400)
+        self.assertIsNone(self.row())
+        self.assertEqual(self.register("other@example.com", approved=False).status_code, 303)
+        self.assertNotIn(b'class="button button-outline view-card"', owner.get("/admin").data)
+        photo = BytesIO()
+        Image.new("RGB", (900, 570), "blue").save(photo, format="PNG")
+        photo.seek(0)
+        self.assertEqual(self.register(approved=False, student_card=(photo, "card.png")).status_code, 303)
+        uid = self.row()["id"]
+        card = f"/admin/registrations/{uid}/card"
+        self.assertIn(card.encode(), owner.get("/admin").data)
+        self.assertNotIn(card.encode(), owner.get("/users").data)
+        self.assertEqual(self.client.get(card).location, "/login")
+        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.login(OWNER).status_code, 303)
+        self.assertEqual(self.client.get(card).status_code, 403)
+        response = owner.get(card)
+        self.assertEqual(response.mimetype, "image/jpeg")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(Image.open(BytesIO(response.data)).size, (900, 570))
+        access = f"/users/{uid}/access"
+        self.assertEqual(self.post(access, key, owner, source="pending", id_mode="id", student_id="xx").status_code, 400)
+        self.assertEqual(owner.get(card).status_code, 200)
+        self.assertEqual(self.post(access, key, owner, source="pending", id_mode="id", student_id="ID1234").status_code, 303)
+        self.assertEqual(owner.get(card).status_code, 404)
+        with self.app.app_context():
+            self.assertIsNone(db().execute("SELECT 1 FROM registration_cards").fetchone())
+        self.assertEqual(self.login(client=self.app.test_client(), mode="id", student_id="ID1234").location, DASHBOARD)
 
     def test_registration_requires_admin_assignment_even_with_legacy_match(self):
         from backend import accounts
