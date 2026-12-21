@@ -3,7 +3,7 @@
 <form method="post" action="{{ url_for('users.delete', user_id=account.id) }}"
       data-confirm="{{ account.email }} — {{ tr('Permanently delete this account, its documents, listings, exchanges, calendar and wallet data? This cannot be undone.') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="email" value="{{ account.email }}">
+    <input type="hidden" name="revision" value="{{ account.revision }}">
     <input type="hidden" name="role" value="{{ account.role }}">
     <button class="button-outline delete-account">{{ tr('Delete admin' if account.role == 'ADMIN' else 'Delete user') }}</button>
 </form>

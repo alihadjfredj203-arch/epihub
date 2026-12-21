@@ -71,9 +71,8 @@
         <p>{{ tr('Users approved without an ID can link a matching entry from My profile.') }}</p>
         <form data-draft="student_id" data-draft-id="{{ account.id }}" class="account-form" method="post" action="{{ url_for('users.students') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="first_name" value="{{ account.first_name }}">
-            <input type="hidden" name="last_name" value="{{ account.last_name }}">
-            <input type="hidden" name="email" value="{{ account.email }}">
+            <input type="hidden" name="user_id" value="{{ account.id }}">
+            <input type="hidden" name="revision" value="{{ account.revision }}">
             <label>{{ tr('Student ID') }}<input type="password" name="student_id" minlength="4" maxlength="64" autocomplete="off" required></label>
             <button>{{ tr('Add student ID') }}</button>
         </form>

@@ -57,6 +57,9 @@ class AccountTests(unittest.TestCase):
         with self.app.app_context():
             return db().execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
 
+    def revision(self, client, path):
+        return re.search(rb'name="revision" value="(\d+)"', client.get(path).data)[1].decode()
+
     def bootstrap(self):
         with patch("backend.bootstrap.getpass.getpass", side_effect=[PASSWORD, PASSWORD]):
             result = self.app.test_cli_runner().invoke(
@@ -183,7 +186,8 @@ class AccountTests(unittest.TestCase):
         self.post(f"/admin/registrations/{self.row()['id']}/read", key, owner)
         self.assertEqual(owner.get(inbox + "/count").json["admin_unread"], 0)
         pending = owner.get("/admin").data
-        self.assertIn(STUDENT.encode(), pending)
+        self.assertNotIn(STUDENT.encode(), pending)
+        self.assertIn(b"sxxxxx@exxx.com", pending)
         self.assertIn(b"Add ID and approve", pending)
         target = f"/users/{self.row()['id']}/access"
         self.assertEqual(self.post(target, key, owner, id_mode="submitted").status_code, 400)
@@ -228,7 +232,8 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post(target, key, owner, role="USER", status="ACTIVE").status_code, 303)
         self.assertEqual(self.post(target + "/access", key, owner, id_mode="pending").status_code, 303)
         self.assertEqual(assign(replacement).status_code, 409)
-        self.assertEqual(self.post(target + "/delete", key, owner, role="USER", email=STUDENT).status_code, 303)
+        self.assertEqual(self.post(target + "/delete", key, owner, role="USER",
+                                   revision=self.revision(owner, target)).status_code, 303)
         self.assertEqual(assign(replacement).status_code, 303)
         self.assertEqual(self.login(replacement, mode="id", student_id=value).location, DASHBOARD)
         self.post("/profile/delete", self.token("/profile"), current_password=PASSWORD, confirm="delete")
@@ -335,7 +340,8 @@ class AccountTests(unittest.TestCase):
         for page in ("/users", target):
             response = admin.get(page)
             self.assertEqual(response.status_code, 200)
-            self.assertIn(STUDENT.encode(), response.data)
+            self.assertNotIn(STUDENT.encode(), response.data)
+            self.assertIn(b"sxxxxx@exxx.com", response.data)
             self.assertNotIn(b"123456789", response.data)
             self.assertNotIn(b"$argon2", response.data)
         self.assertEqual(self.post(target, token, admin, role="SUPER_ADMIN", status="ACTIVE").status_code, 403)
@@ -532,7 +538,8 @@ class AccountTests(unittest.TestCase):
             conn.execute("INSERT INTO academic_resources(owner_id,title,subject,kind,content) VALUES (?,'A','B','Course',?)",
                          (uid, b"test"))
             conn.execute("INSERT INTO notifications(user_id,category,message) VALUES (?,'CAMPUS','hello')", (uid,))
-        self.assertEqual(self.post(path, token, owner, email=STUDENT, role="USER").status_code, 303)
+        self.assertEqual(self.post(path, token, owner, revision=self.revision(owner, f"/users/{uid}"),
+                                   role="USER").status_code, 303)
         self.assertIsNone(self.row())
         self.assertEqual(self.client.get(DASHBOARD).location, "/login")
         with self.app.app_context():
@@ -589,6 +596,40 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Account deleted.", staff.get(inbox).data)
         self.assertNotIn(b"Account deleted.", second.get(inbox).data)
 
+    def test_admin_email_visibility_and_stale_forms(self):
+        self.bootstrap()
+        self.register()
+        self.register("staff@example.org", approved=False)
+        self.register("peer@example.org", approved=False)
+        owner, staff = self.app.test_client(), self.app.test_client()
+        self.login(OWNER, owner, portal="admin")
+        token = self.token("/admin", owner)
+        for name in ("staff", "peer"):
+            self.assertEqual(self.post("/users/admins", token, owner, name="Sam River",
+                                       email=name + "@example.org", student_id=name + "1234").status_code, 303)
+        self.login("staff@example.org", staff, portal="admin")
+        uid = self.row()["id"]
+        target = f"/users/{uid}"
+        peer = f"/users/{self.row('peer@example.org')['id']}"
+        self.post(target + "/request-deletion", self.token("/users", staff), staff)
+        revision = self.revision(owner, target)
+        self.assertEqual(self.post("/admin/students", token, owner, user_id=uid,
+                                   revision=revision, student_id="SAM1234").status_code, 303)
+        for client, own, other in ((owner, OWNER, "staff@example.org"), (staff, "staff@example.org", OWNER)):
+            for page in ("/users", "/users?view=admins", target, peer, "/admin/students", "/admin/notifications"):
+                html = client.get(page).data
+                for private in (other, STUDENT, "peer@example.org"):
+                    self.assertNotIn(private.encode(), html, page)
+                if page in ("/users", "/users?view=admins"):
+                    self.assertIn(own.encode(), html)
+                    self.assertIn(b"pxxxxx@exxx.org", html)
+                if page in (target, "/admin/students", "/admin/notifications"):
+                    self.assertIn(b"sxxxxx@exxx.com", html)
+        with self.app.app_context(), db() as conn:
+            conn.execute("UPDATE users SET email=? WHERE id=?", ("sam@example.com", uid))
+        self.assertEqual(self.post(target + "/delete", token, owner, role="USER", revision=revision).status_code, 409)
+        self.assertIsNotNone(self.row("sam@example.com"))
+
     def test_super_admin_privacy_and_admin_deletion_boundaries(self):
         # A promoted account still has a registration, unlike a newly bootstrapped owner.
         self.register(OWNER, approved=False, first_name="Campus", last_name="Owner")
@@ -629,7 +670,7 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Delete admin", owner.get(peer).data)
         self.assertNotIn(b"Delete admin", self.client.get(peer).data)
         self.assertIn(OWNER.encode(), owner.get(owner_path).data)
-        self.assertEqual(self.post(peer + "/delete", token, owner, email="second@example.org",
+        self.assertEqual(self.post(peer + "/delete", token, owner, revision=self.revision(owner, peer),
                                    role="ADMIN").status_code, 303)
         self.assertIsNone(self.row("second@example.org"))
 
@@ -649,7 +690,7 @@ class AccountTests(unittest.TestCase):
         self.assertIn(b"Request cancelled", self.client.get("/admin/notifications").data)
         self.assertEqual(self.post("/admin/notifications/1/decision", token, owner, decision="approve").status_code, 409)
         self.assertEqual(self.post(f"/users/{staff}/delete", token, owner,
-                                   role="ADMIN", email="staff@example.org").status_code, 303)
+                                   role="ADMIN", revision=self.revision(owner, f"/users/{staff}")).status_code, 303)
         self.assertEqual(self.client.get("/admin").location, "/login")
         self.assertIsNone(self.row("staff@example.org"))
         self.assertIsNotNone(self.row())

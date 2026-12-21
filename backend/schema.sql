@@ -12,6 +12,20 @@ CREATE TABLE IF NOT EXISTS users (
     last_login TEXT
 );
 
+-- Reject stale management forms without sending the account's email to the browser.
+CREATE TABLE IF NOT EXISTS account_revisions (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS bump_account_revision
+AFTER UPDATE OF first_name,last_name,email,role,status ON users
+WHEN NEW.first_name <> OLD.first_name OR NEW.last_name <> OLD.last_name
+     OR NEW.email <> OLD.email OR NEW.role <> OLD.role OR NEW.status <> OLD.status
+BEGIN
+    INSERT INTO account_revisions(user_id,revision) VALUES (NEW.id,1)
+    ON CONFLICT(user_id) DO UPDATE SET revision=revision+1;
+END;
+
 CREATE TABLE IF NOT EXISTS pending_tours (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 );

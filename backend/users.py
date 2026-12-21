@@ -223,7 +223,21 @@ def change_password():
     return redirect(url_for("auth.login"), code=303)
 
 
+def management_row(row, field="email"):
+    """Redact before rendering, including attributes and confirmation dialogs."""
+    address = row[field]
+    if not address or address == g.user["email"]:
+        return row
+    local, _, domain = address.partition("@")
+    suffix = domain.rpartition(".")[2] if "." in domain else "xxx"
+    masked = f"{local[:1] if len(local) > 1 else ''}xxxxx@{domain[:1]}xxx.{suffix}"
+    if masked == address:
+        masked = "x" + masked
+    return {**row, field: masked}
+
+
 MANAGEMENT_QUERY = """SELECT users.id, first_name, last_name, email, role, status, users.created_at,
+                       COALESCE((SELECT revision FROM account_revisions WHERE user_id=users.id),0) AS revision,
                        updated_at, last_login, a.masked_id, a.user_id AS approved,
                        nreq.id AS request_id, nreq.declined_at,
                        EXISTS(SELECT 1 FROM registration_cards rc WHERE rc.user_id = users.id) AS has_card,
@@ -290,7 +304,8 @@ def directory(view):
     ).fetchall()
     has_entries = db().execute("SELECT 1 FROM student_directory WHERE " + VISIBLE_STUDENT + " LIMIT 1",
                                (owner,)).fetchone() is not None
-    return render_template("users.html", has_entries=has_entries, users=rows[:50], more=len(rows) > 50, counts=counts, view=view,
+    return render_template("users.html", has_entries=has_entries, users=[management_row(row) for row in rows[:50]],
+                           more=len(rows) > 50, counts=counts, view=view,
                            can_approve=can_approve_without_id(db(), g.user))
 
 
@@ -343,15 +358,22 @@ def students():
             + VISIBLE_STUDENT + " ORDER BY id DESC LIMIT 51 OFFSET ?",
             (g.user["role"] == "SUPER_ADMIN", (page - 1) * 50),
         ).fetchall()
-        return render_template("students.html", students=rows[:50], more=len(rows) > 50, page=page, view="all")
+        return render_template("students.html", students=[management_row(row) for row in rows[:50]],
+                               more=len(rows) > 50, page=page, view="all")
     try:
-        first, last, email, _ = accounts.profile_fields(request.form)
+        if "user_id" not in request.form:
+            first, last, email, _ = accounts.profile_fields(request.form)
         value = accounts.student_id(request.form.get("student_id", ""))
         credentials = accounts.protected_id(value)
     except accounts.InvalidAccount as error:
         abort(400, str(error))
     with write_transaction() as connection:
         actor = admin_actor(connection)
+        if "user_id" in request.form:
+            target = managed_user(connection, request.form.get("user_id", 0, type=int))
+            if request.form.get("revision", type=int) != target["revision"]:
+                abort(409, "Account changed. Review the account again.")
+            first, last, email = target["first_name"], target["last_name"], target["email"]
         if accounts.id_taken(connection, email, value):
             abort(409, accounts.ID_CONFLICT)
         user = connection.execute(
@@ -462,7 +484,7 @@ def access(user_id):
 @roles_required("SUPER_ADMIN", "ADMIN")
 def detail(user_id):
     if request.method == "GET":
-        return render_template("user.html", account=managed_user(db(), user_id), statuses=accounts.STATUSES,
+        return render_template("user.html", account=management_row(managed_user(db(), user_id)), statuses=accounts.STATUSES,
                                can_approve=can_approve_without_id(db(), g.user))
 
     role = request.form.get("role")
@@ -548,8 +570,10 @@ def inbox():
     bans = [dict(ban, files=db().execute(
         "SELECT name,mime FROM feed_files WHERE publication=? ORDER BY rowid", (ban["publication"],)
     ).fetchall()) for ban in bans]
-    return render_template("admin_inbox.html", items=rows[:25], more=len(rows) > 25, page=page, bans=bans,
-                           owner=owner, access_requests=requests, registrations=registrations)
+    return render_template("admin_inbox.html", items=[management_row(row, "target_email") for row in rows[:25]],
+                           more=len(rows) > 25, page=page, bans=bans, owner=owner,
+                           access_requests=[management_row(row) for row in requests],
+                           registrations=[management_row(row) for row in registrations])
 
 
 @bp.post("/admin/registrations/<int:user_id>/read")
@@ -640,7 +664,7 @@ def delete(user_id):
         target = managed_user(connection, user_id)
         if target["role"] == "SUPER_ADMIN":
             abort(403)
-        if request.form.get("email") != target["email"] or request.form.get("role") != target["role"]:
+        if request.form.get("revision", type=int) != target["revision"] or request.form.get("role") != target["role"]:
             abort(409, "Account changed. Review the account again.")
         delete_account(connection, actor, target)
     return redirect(url_for("users.index", deleted=1), code=303)
