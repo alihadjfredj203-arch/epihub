@@ -47,31 +47,46 @@ class ModuleTests(unittest.TestCase):
                                    email=email, password=PASSWORD).status_code, 303)
         return client
 
-    def test_places_guest_and_student_reviews(self):
+    def test_places_require_login(self):
         guest = self.app.test_client()
+        self.assertNotIn(b'href="/places"', guest.get("/").data)
+        for path in ("/places", "/places?place=1", "/places/1/photo"):
+            self.assertEqual(guest.get(path).location, "/login")
+        token = self.token(guest, "/login")
+        for path in ("/places", "/places/1/reviews"):
+            self.assertEqual(self.post(guest, path, token).status_code, 401)
+
+    def test_places_coordinates_and_student_reviews(self):
+        author = self.student("author")
+        self.assertIn(b'class="service-card" href="/places"', author.get(DASHBOARD).data)
+        page = author.get("/places").data
+        self.assertIn(b'name="coordinates"', page)
+        self.assertNotIn(b'name="longitude"', page)
+        self.assertNotIn(b'name="latitude"', page)
         data = dict(name="Medina", category="Landscapes", area="Sousse",
-                    latitude="35.82", longitude="10.63", description="Great view")
-        self.assertEqual(guest.post("/places", data=data).status_code, 403)
-        token = self.token(guest, "/places")
-        for field, value in (("latitude", "nan"), ("longitude", "181"), ("category", "bad")):
-            self.assertEqual(self.post(guest, "/places", token, **{**data, field: value}).status_code, 400)
+                    coordinates="35.82, 10.63", description="Great view")
+        self.assertEqual(author.post("/places", data=data).status_code, 403)
+        token = self.token(author, "/places")
+        for value in ("nan, 10", "35,181", "-91, 10", "35", "35,10,23", ""):
+            self.assertEqual(self.post(author, "/places", token, **dict(data, coordinates=value)).status_code, 400)
+        self.assertEqual(self.post(author, "/places", token, **dict(data, category="bad")).status_code, 400)
         image = io.BytesIO()
         Image.new("RGB", (50, 50)).save(image, "PNG")
         image.seek(0)
-        result = self.post(guest, "/places", token, **data, photo=(image, "place.png"))
+        result = self.post(author, "/places", token, **data, photo=(image, "place.png"))
         self.assertEqual(result.status_code, 303)
-        self.assertEqual(guest.get("/places/1/photo").mimetype, "image/jpeg")
-        self.assertIn(b'data-lat="35.82"', guest.get(result.location).data)
+        self.assertEqual(author.get("/places/1/photo").mimetype, "image/jpeg")
+        self.assertIn(b'data-lat="35.82" data-lng="10.63"', author.get(result.location).data)
         path = "/places/1/reviews"
         for value in ("-1", "6", "1.5"):
-            self.assertEqual(self.post(guest, path, token, stars=value, comment="Bad").status_code, 400)
-        self.assertEqual(self.post(guest, path, token, stars="0", comment="<tag>").status_code, 303)
-        self.assertIn(b"&lt;tag&gt;", guest.get(result.location).data)
+            self.assertEqual(self.post(author, path, token, stars=value, comment="Bad").status_code, 400)
+        self.assertEqual(self.post(author, path, token, stars="0", comment="<tag>").status_code, 303)
+        self.assertIn(b"&lt;tag&gt;", author.get(result.location).data)
         student = self.student("visitor")
         self.assertEqual(self.post(student, path, stars="5", comment="Great").status_code, 303)
         self.assertIn(b"2.5/5", student.get(result.location).data)
-        self.assertEqual(self.post(guest, path, token, stars="3", comment="Updated").status_code, 303)
-        self.assertIn(b"4.0/5", guest.get(result.location).data)
+        self.assertEqual(self.post(author, path, token, stars="3", comment="Updated").status_code, 303)
+        self.assertIn(b"4.0/5", author.get(result.location).data)
 
     def listing(self, client, title):
         picture = io.BytesIO()

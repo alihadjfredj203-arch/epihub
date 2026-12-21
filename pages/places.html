@@ -1,4 +1,4 @@
-{% extends "app_shell.html" if g.user else "public_shell.html" %}
+{% extends "app_shell.html" %}
 {% from "icons.html" import icon %}
 {% block title %}{{ tr('Explore Sousse') }}{% endblock %}
 {% block styles %}
@@ -16,7 +16,7 @@
 </div>
 {% endmacro %}
 {% block content %}
-<div class="explore {{ 'public-width' if not g.user }}">
+<div class="explore">
     <header class="section-head">
         <div><p class="eyebrow">{{ icon('location') }} Sousse · {{ tr('Tunisia') }}</p>
         <h1>{{ tr('Explore Sousse') }}</h1></div>
@@ -33,9 +33,10 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <h2>{{ tr('Recommend a place') }}</h2>
         <p>{{ tr('Tap the map to drop a pin or enter coordinates below.') }}</p>
+        <label>{{ tr('Coordinates') }}
+            <input required name="coordinates" maxlength="64" placeholder="35.8256, 10.63699" autocomplete="off">
+        </label>
         <div class="field-grid">
-            <label>{{ tr('Latitude') }}<input required name="latitude" type="number" step="any" min="-90" max="90"></label>
-            <label>{{ tr('Longitude') }}<input required name="longitude" type="number" step="any" min="-180" max="180"></label>
             <label>{{ tr('Place name') }}<input required name="name" maxlength="90"></label>
             <label>{{ tr('Category') }}<select name="category">{% for c in categories %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select></label>
             <label>{{ tr('Address or neighborhood') }}<input required name="area" maxlength="120"></label>

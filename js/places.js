@@ -8,7 +8,7 @@
     const container = document.querySelector("#place-map");
     const form = document.querySelector("#place-form");
     const add = document.querySelector("#recommend");
-    const {latitude, longitude} = form.elements;
+    const {coordinates} = form.elements;
     const map = L.map(container, {scrollWheelZoom: false}).setView([35.8256, 10.63699], 13);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -70,6 +70,7 @@
         form.hidden = true;
         add.disabled = false;
         form.reset();
+        coordinates.setCustomValidity("");
         draft.remove();
         markers.addTo(map);
         document.querySelector(".place-tabs").hidden = false;
@@ -78,15 +79,19 @@
     map.on("click", ({latlng}) => {
         if (form.hidden) return;
         const point = latlng.wrap();
-        latitude.value = point.lat.toFixed(6);
-        longitude.value = point.lng.toFixed(6);
+        coordinates.value = point.lat.toFixed(6) + ", " + point.lng.toFixed(6);
+        coordinates.setCustomValidity("");
         draft.setLatLng(point).addTo(map);
     });
-    for (const input of [latitude, longitude]) {
-        input.addEventListener("change", () => {
-            if (!latitude.validity.valid || !longitude.validity.valid) return;
-            draft.setLatLng([latitude.value, longitude.value]).addTo(map);
-            map.panTo(draft.getLatLng());
-        });
-    }
+    coordinates.addEventListener("input", () => {
+        const pair = coordinates.value.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+        const valid = pair && Math.abs(pair[1]) <= 90 && Math.abs(pair[2]) <= 180;
+        coordinates.setCustomValidity(valid ? "" : tr("Enter coordinates like 35.8256, 10.63699."));
+        if (!valid) draft.remove();
+    });
+    coordinates.addEventListener("change", () => {
+        if (!coordinates.validity.valid) return;
+        draft.setLatLng(coordinates.value.split(",").map(Number)).addTo(map);
+        map.panTo(draft.getLatLng());
+    });
 })();

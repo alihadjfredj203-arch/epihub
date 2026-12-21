@@ -125,6 +125,11 @@ td{overflow-wrap:anywhere}
 .public-info article{display:grid;gap:.65rem}
 .public-info article p:not(.eyebrow){color:var(--muted)}
 .service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.dashboard-services{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1250px){
+    .dashboard-services{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .dashboard-services .service-card:last-child{grid-column:1/-1}
+}
 .service-card{display:grid;align-content:start;gap:.45rem;min-width:0;padding:1.1rem;text-decoration:none;color:var(--ink);transition:transform .18s ease,border-color .18s ease}
 .service-card:hover{border-color:var(--accent);transform:translateY(-2px)}
 .service-card h2,.service-card h3{font-size:1.05rem;margin-top:.22rem}
@@ -504,7 +509,6 @@ html:has(#documentReader[open]){overflow:hidden}
 @media(max-width:1000px){
     .app-layout{--sidebar-width:198px}
     .app-sidebar{padding-inline:.65rem}
-    .dashboard-services{grid-template-columns:repeat(2,minmax(0,1fr))}
     .wallet-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
     .wallet-grid form{grid-column:1/-1}
 }

@@ -28,6 +28,11 @@
         <a class="service-card" href="#schedule"><span class="tile-icon">{{ icon('calendar') }}</span><h2>{{ tr('Schedule') }}</h2><p id="schedulePreview">{{ tr('Plan your week') }}</p></a>
         <a class="service-card" href="#library"><span class="tile-icon">{{ icon('book') }}</span><h2>{{ tr('Academic library') }}</h2><p>{{ library.own_count }} {{ tr('saved resource' if library.own_count == 1 else 'saved resources') }}</p></a>
         <a class="service-card" href="{{ url_for('marketplace') }}"><span class="tile-icon">{{ icon('exchange') }}</span><h2>{{ tr('Marketplace') }}</h2><p>{{ exchange_count }} {{ tr('pending proposal received' if exchange_count == 1 else 'pending proposals received') }}</p></a>
+        <a class="service-card" href="{{ url_for('places.index') }}">
+            <span class="tile-icon">{{ icon('location') }}</span>
+            <h2>{{ tr('Explore Sousse') }}</h2>
+            <p>{{ tr('Find, recommend and review places') }}</p>
+        </a>
     </div>
     <div class="dashboard-grid">
         <section class="panel">
