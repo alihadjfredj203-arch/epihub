@@ -17,6 +17,7 @@
                 ('Academic library', 'book', dash ~ '#library', 'library'),
                 ('Community', 'community', url_for('social.feed'), 'social.feed'),
                 ('Marketplace', 'exchange', url_for('marketplace'), 'marketplace'),
+                ('Explore Sousse', 'location', url_for('places.index'), 'places.index'),
                 ('Notifications', 'bell', url_for('notifications.index'), 'notifications.index')
             ] %}
                 <a href="{{ href }}" aria-label="{{ tr(label) }}" data-nav="{{ section }}" {% if request.endpoint == section %}aria-current="page"{% endif %}>
@@ -74,6 +75,7 @@
         <li><a href="{{ url_for('dashboard', _anchor='library') }}" data-library-link>{{ tr('Academic library') }}</a></li>
         <li><a href="{{ url_for('marketplace') }}" data-market-link>{{ tr('Marketplace listings') }}</a></li>
         <li><a href="{{ url_for('social.feed') }}">{{ tr('Community') }}</a></li>
+        <li><a href="{{ url_for('places.index') }}">{{ tr('Explore Sousse') }}</a></li>
         <li><a href="{{ url_for('notifications.index') }}">{{ tr('Notifications and announcements') }}</a></li>
     </ul>
 </dialog>

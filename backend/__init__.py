@@ -8,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from . import auth, exchange, notifications, resources, security, users, wallet
 from .bootstrap import init_super_admin
 from .db import close_db, db, init_db
-from . import admin_chat, i18n, moderation, payments, schedule, social
+from . import admin_chat, i18n, moderation, payments, places, schedule, social
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,7 +44,7 @@ def create_app(config=None):
             request.max_content_length = 12 * 1024 * 1024
             request.max_form_memory_size = request.max_content_length
         limits = {"exchange.publish": 4, "users.upload_photo": 4, "resources.upload": 8, "schedule.analyze": 10,
-                  "social.compose": 12 + social.VIDEO_MB}
+                  "social.compose": 12 + social.VIDEO_MB, "places.create": 4}
         if request.blueprint == "schedule":
             request.max_content_length = 512 * 1024
             request.max_form_memory_size = request.max_content_length
@@ -68,6 +68,7 @@ def create_app(config=None):
     app.register_blueprint(payments.bp)
     app.register_blueprint(payments.phone)
     app.register_blueprint(schedule.bp)
+    app.register_blueprint(places.bp)
     app.add_url_rule("/pages/marketplace.html", "marketplace", exchange.index)
     app.cli.add_command(init_super_admin)
     app.cli.add_command(notifications.publish_announcement)
@@ -117,13 +118,15 @@ def create_app(config=None):
 
     @app.after_request
     def security_headers(response):
+        map_page = request.endpoint == "places.index"
+        tiles = " data: https://tile.openstreetmap.org" if map_page else ""
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
-            "form-action 'self'; object-src 'none'; img-src 'self' blob:; media-src 'self' blob:; "
+            f"form-action 'self'; object-src 'none'; img-src 'self' blob:{tiles}; media-src 'self' blob:; "
             "script-src 'self'; style-src 'self'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Referrer-Policy"] = "strict-origin" if map_page else "no-referrer"
         if request.endpoint not in {"css", "js", "assets"}:
             response.headers["Cache-Control"] = "no-store"
         return response

@@ -468,8 +468,32 @@ CREATE TABLE IF NOT EXISTS calendar_migrations (
     fingerprint TEXT NOT NULL,
     PRIMARY KEY(user_id, fingerprint)
 );
+
 CREATE UNIQUE INDEX IF NOT EXISTS imported_slot ON calendar_events(user_id, day, start, lower(subject), kind)
     WHERE batch IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS places (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    area TEXT NOT NULL,
+    description TEXT NOT NULL,
+    latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+    longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+    photo BLOB
+);
+
+CREATE TABLE IF NOT EXISTS place_reviews (
+    place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    guest_hash TEXT,
+    stars INTEGER NOT NULL CHECK(stars BETWEEN 0 AND 5),
+    comment TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK((user_id IS NULL) <> (guest_hash IS NULL)),
+    UNIQUE(place_id, user_id),
+    UNIQUE(place_id, guest_hash)
+);
 
 CREATE TABLE IF NOT EXISTS wallet_saved_cards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

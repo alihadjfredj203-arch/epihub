@@ -1,0 +1,95 @@
+{% extends "app_shell.html" if g.user else "public_shell.html" %}
+{% from "icons.html" import icon %}
+{% block title %}{{ tr('Explore Sousse') }}{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('assets', filename='leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ url_for('css', filename='places.css') }}">
+<script defer src="{{ url_for('assets', filename='leaflet/leaflet.js') }}"></script>
+<script defer src="{{ url_for('js', filename='places.js') }}"></script>
+{% endblock %}
+{% macro score(p) %}
+<div class="place-score">
+    {% if p.total %}
+    <span aria-hidden="true">{{ '★' * (p.average|round|int) }}{{ '☆' * (5 - p.average|round|int) }}</span>
+    <strong>{{ '%.1f'|format(p.average) }}/5</strong> · {{ p.total }} {{ tr('review' if p.total == 1 else 'reviews') }}
+    {% else %}{{ tr('No reviews yet') }}{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+<div class="explore {{ 'public-width' if not g.user }}">
+    <header class="section-head">
+        <div><p class="eyebrow">{{ icon('location') }} Sousse · {{ tr('Tunisia') }}</p>
+        <h1>{{ tr('Explore Sousse') }}</h1></div>
+        <button type="button" id="recommend">{{ icon('plus') }} {{ tr('Recommend a place') }}</button>
+    </header>
+    <div class="tabs place-tabs" aria-label="{{ tr('Category') }}">
+        {% for category in [''] + categories|list %}
+        <button class="button-outline" data-filter="{{ category }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ tr(category or 'All places') }}</button>
+        {% endfor %}
+    </div>
+    <div id="place-map" aria-label="{{ tr('Map of Sousse') }}"></div>
+    <p id="tile-error" class="notice" hidden>{{ tr('Map tiles unavailable. You can still browse places or enter coordinates manually.') }}</p>
+    <form method="post" action="{{ url_for('places.create') }}" enctype="multipart/form-data" class="module-form panel" id="place-form" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2>{{ tr('Recommend a place') }}</h2>
+        <p>{{ tr('Tap the map to drop a pin or enter coordinates below.') }}</p>
+        <div class="field-grid">
+            <label>{{ tr('Latitude') }}<input required name="latitude" type="number" step="any" min="-90" max="90"></label>
+            <label>{{ tr('Longitude') }}<input required name="longitude" type="number" step="any" min="-180" max="180"></label>
+            <label>{{ tr('Place name') }}<input required name="name" maxlength="90"></label>
+            <label>{{ tr('Category') }}<select name="category">{% for c in categories %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select></label>
+            <label>{{ tr('Address or neighborhood') }}<input required name="area" maxlength="120"></label>
+            <label>{{ tr('Optional photo') }} · JPEG, PNG, WebP · 4 MB<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        </div>
+        <label>{{ tr('Why do you recommend it?') }}<textarea required name="description" maxlength="600"></textarea></label>
+        <div class="actions"><button type="submit">{{ tr('Publish place') }}</button><button type="button" class="button-outline" id="cancel-place">{{ tr('Cancel') }}</button></div>
+    </form>
+    <div class="place-grid">
+        {% for p in places %}
+        <article class="place-card panel" id="place-{{ p.id }}" data-category="{{ p.category }}" data-lat="{{ p.latitude }}" data-lng="{{ p.longitude }}">
+            <div class="place-cover">
+                {% if p.has_photo %}<img loading="lazy" src="{{ url_for('places.photo', place_id=p.id) }}" alt="">
+                {% else %}{{ icon('location') }}{% endif %}
+                <strong>{{ tr(p.category) }}</strong>
+            </div>
+            <div class="place-body">
+                <h3>{{ p.name }}</h3>
+                {{ score(p) }}
+                <p class="muted">{{ icon('location') }} {{ p.area }}</p>
+                <p class="place-copy">{{ p.description }}</p>
+                <div class="actions">
+                    <button class="button-outline" type="button">{{ tr('Show on map') }}</button>
+                    <a class="button" href="{{ url_for('places.index', place=p.id) }}">{{ tr('Reviews') }}</a>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    <p class="panel" id="no-places" {% if places %}hidden{% endif %}>{{ tr('No places here yet. Recommend your first spot in Sousse.') }}</p>
+</div>
+{% if selected %}
+<dialog id="place-detail" aria-labelledby="place-title">
+    <div class="section-head"><h2 id="place-title">{{ selected.name }}</h2>
+        <a class="button button-outline" href="{{ url_for('places.index', _anchor='place-' ~ selected.id) }}">{{ tr('Close') }}</a>
+    </div>
+    <p class="muted">{{ icon('location') }} {{ selected.area }} · {{ tr(selected.category) }}</p>
+    <p>{{ selected.description }}</p>
+    {{ score(selected) }}
+    {% set mine = reviews|selectattr('mine')|first %}
+    <form method="post" action="{{ url_for('places.review', place_id=selected.id) }}" class="module-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <fieldset class="rating"><legend>{{ tr('Your rating') }}</legend>
+            {% for n in range(6) %}
+            <label><input type="radio" name="stars" value="{{ n }}" required {% if mine and mine.stars == n %}checked{% endif %}>
+                <span aria-hidden="true">{{ '★' if n else '0' }}</span><span class="sr-only">{{ n }}/5</span></label>
+            {% endfor %}
+        </fieldset>
+        <label>{{ tr('Your comment') }}<textarea required name="comment" maxlength="1000">{{ mine.comment if mine else '' }}</textarea></label>
+        <button>{{ tr('Update review') if mine else tr('Publish review') }}</button>
+    </form>
+    {% for r in reviews %}
+    <article><strong>{{ tr('Your review') if r.mine else tr('Visitor') }} · {{ r.stars }}/5</strong><p>{{ r.comment }}</p></article>
+    {% endfor %}
+</dialog>
+{% endif %}
+{% endblock %}
